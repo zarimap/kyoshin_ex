@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KMONI 疑似地震波形モニタ (GAS対応版)</title>
+  <title>KMONI 疑似地震波形モニタ (GAS対応版 + 取得ログ)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -71,18 +71,18 @@
     .animate-pulse-fast {
       animation: pulse-fast 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     }
-    input, textarea, select {
+    input, textarea, select, .selectable-log {
       user-select: text;
     }
   </style>
 </head>
 <body class="preview-bg">
 
-  <!-- 左上固定コンパクトウィジェット (幅 ~385px) -->
-  <div id="widget-root" class="w-full max-w-[385px] glass-widget rounded-xl overflow-hidden transition-all duration-200">
+  <!-- 左上固定コンパクトウィジェット (幅 ~395px) -->
+  <div id="widget-root" class="w-full max-w-[395px] glass-widget rounded-xl overflow-hidden transition-all duration-200">
     
     <!-- ヘッダーバー -->
-    <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2">
+    <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-1.5">
       <div class="flex items-center gap-2 min-w-0">
         <!-- 接続ステータスランプ -->
         <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>
@@ -113,7 +113,7 @@
         </button>
 
         <button id="btn-test-quake" title="テスト揺れ（P波・S波）を発生"
-          class="px-2 py-1 text-[11px] font-medium rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition active:scale-95 flex items-center gap-1">
+          class="px-1.5 py-1 text-[10px] font-medium rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition active:scale-95 flex items-center gap-0.5">
           <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
           </svg>
@@ -127,9 +127,15 @@
           </svg>
         </button>
 
+        <button id="btn-toggle-log" title="gal取得・通信ログパネルを開閉"
+          class="px-1.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition active:scale-95 flex items-center gap-1 text-[10px] font-medium">
+          <span id="log-err-badge" class="hidden w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+          <span>ログ</span>
+        </button>
+
         <button id="btn-toggle-drawer" title="地点登録・GAS設定"
-          class="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 transition active:scale-95 flex items-center gap-1 text-[11px] font-medium">
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          class="px-1.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 transition active:scale-95 flex items-center gap-0.5 text-[10px] font-medium">
+          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
           </svg>
           <span>設定</span>
@@ -144,8 +150,41 @@
     </div>
 
     <!-- 観測点波形リスト -->
-    <div id="station-list" class="divide-y divide-slate-800/80 max-h-[540px] overflow-y-auto">
+    <div id="station-list" class="divide-y divide-slate-800/80 max-h-[420px] overflow-y-auto">
       <!-- JSで動的生成 -->
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- 新規追加: gal取得・通信診断ログパネル                                   -->
+    <!-- ====================================================================== -->
+    <div id="log-panel" class="border-t border-slate-700/80 bg-slate-950/95">
+      <div class="px-3 py-1.5 bg-slate-900/90 border-b border-slate-800/90 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <span class="text-[11px] font-bold text-emerald-300 tracking-wide">GAL取得ログ</span>
+          <span id="log-summary-chip" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">
+            0件
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button data-log-filter="ALL" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono bg-sky-500/25 text-sky-300 border border-sky-500/40">ALL</button>
+          <button data-log-filter="GAL" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-slate-200 border border-transparent">GAL</button>
+          <button data-log-filter="ERR" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-slate-200 border border-transparent">ERR</button>
+          <button id="btn-clear-log" title="ログを消去" class="ml-1 px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 border border-slate-800 transition">
+            消去
+          </button>
+        </div>
+      </div>
+
+      <!-- 直近gal取得スナップショットバー -->
+      <div id="latest-gal-snapshot" class="px-3 py-1 bg-slate-900/40 border-b border-slate-800/70 text-[10px] font-mono text-slate-400 truncate selectable-log">
+        最新GAL取得: まだGASから取得していません
+      </div>
+
+      <!-- ログ一覧本体 -->
+      <div id="log-entries" class="max-h-40 overflow-y-auto px-2.5 py-1.5 space-y-1 font-mono text-[10px] leading-snug selectable-log">
+        <div class="text-slate-500 py-1">ログ待機中... GAS URLを設定するか「今すぐGAS接続テスト」を押してください。</div>
+      </div>
     </div>
 
     <!-- 開閉式 設定・地点登録・GASドロワー -->
@@ -312,11 +351,10 @@
   <script>
     /**
      * ============================================================================
-     * KMONI 疑似地震波形モニタ (GASプロキシ完全対応版)
+     * KMONI 疑似地震波形モニタ (GASプロキシ完全対応版 + 取得ログパネル)
      * ============================================================================
      */
 
-    // GAS側コードテンプレート（アプリ内コピー用）
     const GAS_TEMPLATE_CODE = `function doGet(e) {
   const targetUrl = e.parameter.url;
   if (!targetUrl || !targetUrl.startsWith("http://www.kmoni.bosai.go.jp/")) {
@@ -360,7 +398,6 @@ function createJsonOutput(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }`;
 
-    // 主要観測点プリセット
     const PRESET_STATIONS = [
       { id: 'morioka',   name: '盛岡',       region: '岩手県', lat: 39.7036, lon: 141.1527 },
       { id: 'sendai',    name: '仙台',       region: '宮城県', lat: 38.2682, lon: 140.8694 },
@@ -379,9 +416,6 @@ function createJsonOutput(obj) {
       { id: 'naha',      name: '那覇',       region: '沖縄県', lat: 26.2124, lon: 127.6809 },
     ];
 
-    /**
-     * 緯度経度 -> 防災科研 強震モニタ (352x400) ピクセル座標変換
-     */
     function latLonToKmoniXY(lat, lon) {
       const x = Math.round((lon - 122.0) * (352 / 26.0));
       const y = Math.round((46.0 - lat) * (400 / 22.0));
@@ -391,9 +425,6 @@ function createJsonOutput(obj) {
       };
     }
 
-    /**
-     * Kmoni カラーバー(RGB) -> 加速度(Gal) 変換
-     */
     function rgbToGal(r, g, b, a) {
       if (a < 128) return null;
 
@@ -402,7 +433,6 @@ function createJsonOutput(obj) {
       const min = Math.min(rNorm, gNorm, bNorm);
       const d = max - min;
 
-      // 地図のグレー線や白黒文字を除外
       if (max === 0 || (d / max) < 0.35) return null;
 
       let h = 0;
@@ -414,8 +444,6 @@ function createJsonOutput(obj) {
         }
       }
 
-      // Kmoni色相スケール:
-      // 青(240°: 0.01gal) -> シアン(180°: 0.1gal) -> 緑(120°: 1gal) -> 黄(60°: 10gal) -> 赤(0°: 200gal) -> マゼンタ(300°: 1000gal)
       let normalizedPos = 0;
       if (h >= 270 && h <= 330) {
         normalizedPos = 0.85 + ((360 - h) / 90) * 0.15;
@@ -425,13 +453,10 @@ function createJsonOutput(obj) {
         return 0.02;
       }
 
-      const logGal = -2.0 + normalizedPos * 5.0; // 0.01gal ~ 1000gal
+      const logGal = -2.0 + normalizedPos * 5.0;
       return Math.pow(10, logGal);
     }
 
-    /**
-     * Gal値から推定気象庁震度階級と配色を算出
-     */
     function getIntensityInfo(gal) {
       if (gal < 0.8) {
         return { label: '0', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.45)' };
@@ -456,15 +481,16 @@ function createJsonOutput(obj) {
       }
     }
 
-    // アプリ状態
-    const STORAGE_KEY = 'kmoni_gas_widget_v2';
+    const STORAGE_KEY = 'kmoni_gas_widget_v3';
     let state = {
       stations: [],
       gasUrl: '',
       pollIntervalMs: 5000,
-      syncMode: 'smart', // 'smart' | 'every' | 'offset'
+      syncMode: 'smart',
       gain: 1.2,
       soundEnabled: false,
+      logPanelOpen: true,
+      logFilter: 'ALL',
       isLiveConnected: false,
       serverTimeOffsetMs: -2500,
       lastTimeSyncMs: 0,
@@ -475,6 +501,91 @@ function createJsonOutput(obj) {
     };
 
     const runtimeMap = new Map();
+    const logHistory = [];
+    const MAX_LOGS = 120;
+    let unreadErrorCount = 0;
+
+    function formatTimeOnlyJst(date = new Date()) {
+      const jst = new Date(date.getTime() + (date.getTimezoneOffset() + 540) * 60000);
+      const hh = String(jst.getHours()).padStart(2, '0');
+      const mi = String(jst.getMinutes()).padStart(2, '0');
+      const ss = String(jst.getSeconds()).padStart(2, '0');
+      const ms = String(Math.floor(jst.getMilliseconds() / 100));
+      return `${hh}:${mi}:${ss}.${ms}`;
+    }
+
+    /**
+     * ログ追加ヘルパー ('INFO' | 'GAL' | 'SYNC' | 'WARN' | 'ERR')
+     */
+    function pushLog(category, message) {
+      const entry = {
+        id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        time: formatTimeOnlyJst(),
+        category,
+        message
+      };
+      logHistory.unshift(entry);
+      if (logHistory.length > MAX_LOGS) {
+        logHistory.pop();
+      }
+
+      if ((category === 'ERR' || category === 'WARN') && !state.logPanelOpen) {
+        unreadErrorCount++;
+      }
+
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const entriesEl = document.getElementById('log-entries');
+      const chipEl = document.getElementById('log-summary-chip');
+      const errBadge = document.getElementById('log-err-badge');
+      const logPanel = document.getElementById('log-panel');
+
+      logPanel.classList.toggle('hidden', !state.logPanelOpen);
+      if (state.logPanelOpen) {
+        unreadErrorCount = 0;
+      }
+      errBadge.classList.toggle('hidden', unreadErrorCount === 0);
+
+      const filtered = logHistory.filter(item => {
+        if (state.logFilter === 'ALL') return true;
+        if (state.logFilter === 'GAL') return item.category === 'GAL' || item.category === 'SYNC';
+        if (state.logFilter === 'ERR') return item.category === 'ERR' || item.category === 'WARN';
+        return true;
+      });
+
+      chipEl.textContent = `${filtered.length}/${logHistory.length}件`;
+
+      if (filtered.length === 0) {
+        entriesEl.innerHTML = `<div class="text-slate-500 py-1">表示対象のログはありません。</div>`;
+        return;
+      }
+
+      const badgeStyle = {
+        GAL:  'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+        SYNC: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+        INFO: 'bg-slate-800 text-slate-300 border-slate-700',
+        WARN: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+        ERR:  'bg-rose-500/20 text-rose-300 border-rose-500/40',
+      };
+
+      const textStyle = {
+        GAL:  'text-emerald-200',
+        SYNC: 'text-sky-200',
+        INFO: 'text-slate-300',
+        WARN: 'text-amber-300',
+        ERR:  'text-rose-300',
+      };
+
+      entriesEl.innerHTML = filtered.map(item => `
+        <div class="flex items-start gap-1.5 py-0.5 border-b border-slate-900/80 last:border-b-0">
+          <span class="text-slate-500 shrink-0">${item.time}</span>
+          <span class="px-1 rounded border text-[9px] shrink-0 ${badgeStyle[item.category] || badgeStyle.INFO}">${item.category}</span>
+          <span class="break-all ${textStyle[item.category] || 'text-slate-300'}">${escapeHtml(item.message)}</span>
+        </div>
+      `).join('');
+    }
 
     function loadState() {
       try {
@@ -487,9 +598,11 @@ function createJsonOutput(obj) {
           if (parsed.syncMode) state.syncMode = parsed.syncMode;
           if (typeof parsed.gain === 'number') state.gain = parsed.gain;
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
+          if (typeof parsed.logPanelOpen === 'boolean') state.logPanelOpen = parsed.logPanelOpen;
+          if (parsed.logFilter) state.logFilter = parsed.logFilter;
         }
       } catch (e) {
-        console.warn('設定の復元に失敗:', e);
+        pushLog('WARN', '設定の復元に失敗: ' + e.message);
       }
 
       if (state.stations.length === 0) {
@@ -518,10 +631,12 @@ function createJsonOutput(obj) {
           pollIntervalMs: state.pollIntervalMs,
           syncMode: state.syncMode,
           gain: state.gain,
-          soundEnabled: state.soundEnabled
+          soundEnabled: state.soundEnabled,
+          logPanelOpen: state.logPanelOpen,
+          logFilter: state.logFilter
         }));
       } catch (e) {
-        console.warn('設定の保存に失敗:', e);
+        pushLog('WARN', '設定の保存に失敗: ' + e.message);
       }
     }
 
@@ -531,6 +646,7 @@ function createJsonOutput(obj) {
           targetGal: 0.04,
           currentGal: 0.04,
           peakGal: 0.04,
+          lastDetectedGal: null,
           phase: Math.random() * Math.PI * 2,
           samples: new Float32Array(240).fill(0)
         });
@@ -538,19 +654,16 @@ function createJsonOutput(obj) {
       return runtimeMap.get(stationId);
     }
 
-    /**
-     * Web Audio API による簡易揺れ検知チャイム（外部音声ファイル不要）
-     */
     function playAlertChime() {
       if (!state.soundEnabled) return;
       const now = Date.now();
-      if (now - state.lastAlertTimeMs < 8000) return; // 8秒間は連続鳴動防止
+      if (now - state.lastAlertTimeMs < 8000) return;
       state.lastAlertTimeMs = now;
 
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         const ctx = new AudioCtx();
-        const notes = [880, 1174.66]; // A5 -> D6
+        const notes = [880, 1174.66];
         notes.forEach((freq, idx) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
@@ -563,14 +676,12 @@ function createJsonOutput(obj) {
           osc.start(ctx.currentTime + idx * 0.14);
           osc.stop(ctx.currentTime + idx * 0.14 + 0.36);
         });
-      } catch (e) {
-        // ユーザー操作前の自動再生ブロック時は無視
-      }
+      } catch (e) {}
     }
 
     /**
      * ============================================================================
-     * GASプロキシ経由 Kmoni リアルタイム取得エンジン
+     * GASプロキシ経由 Kmoni リアルタイム取得エンジン（ログ出力強化版）
      * ============================================================================
      */
     const decoderCanvas = document.getElementById('kmoni-decoder-canvas');
@@ -610,13 +721,13 @@ function createJsonOutput(obj) {
       if (json.type === 'text' && json.body) {
         const parsed = JSON.parse(json.body);
         if (parsed.latest_time) {
-          // "2026/12/02 11:37:00" をパース (JST +09:00)
           const isoStr = parsed.latest_time.replace(/\//g, '-') + '+09:00';
           const serverMs = Date.parse(isoStr);
           if (!isNaN(serverMs)) {
-            // 1秒余裕を持たせて404を確実に回避
-            state.serverTimeOffsetMs = (serverMs - 1000) - Date.now();
+            const offsetMs = (serverMs - 1000) - Date.now();
+            state.serverTimeOffsetMs = offsetMs;
             state.lastTimeSyncMs = Date.now();
+            pushLog('SYNC', `latest=${parsed.latest_time} (offset ${(offsetMs / 1000).toFixed(1)}s)`);
           }
         }
       }
@@ -632,9 +743,9 @@ function createJsonOutput(obj) {
 
       if (state.isFetching) return;
       state.isFetching = true;
+      const fetchStart = performance.now();
 
       try {
-        // 1. 必要に応じて NIED latest.json でサーバー時刻同期
         const now = Date.now();
         const shouldSync =
           state.syncMode === 'every' ||
@@ -644,11 +755,10 @@ function createJsonOutput(obj) {
           try {
             await syncServerTimeViaGas();
           } catch (syncErr) {
-            // latest.json失敗時は現在のオフセット(-2.5s)で継続
+            pushLog('WARN', `時刻同期失敗（オフセット継続）: ${syncErr.message}`);
           }
         }
 
-        // 2. 地表リアルタイム最大加速度(acmap_s.gif)をGAS経由でBase64取得
         const targetTimeMs = Date.now() + state.serverTimeOffsetMs;
         const { dateDir, dateTime, display } = formatKmoniJstStrings(targetTimeMs);
         const imgUrl = `http://www.kmoni.bosai.go.jp/data/map_img/RealTimeImg/acmap_s/${dateDir}/${dateTime}.acmap_s.gif`;
@@ -658,7 +768,6 @@ function createJsonOutput(obj) {
           throw new Error('画像データが返却されませんでした');
         }
 
-        // 3. Base64 DataURL を Image -> Canvas へ描画しピクセル抽出
         await new Promise((resolve, reject) => {
           const img = new Image();
           img.onload = () => {
@@ -666,12 +775,12 @@ function createJsonOutput(obj) {
             decoderCtx.drawImage(img, 0, 0, 352, 400);
 
             let maxDetectedAcrossAll = 0;
+            const stationSummaries = [];
 
             state.stations.forEach(st => {
               const rt = ensureRuntime(st.id);
               let detectedGal = null;
 
-              // 指定座標の周辺 5x5 ピクセルを探索し、最も強い観測点ドット色を検出
               for (let dy = -2; dy <= 2; dy++) {
                 for (let dx = -2; dx <= 2; dx++) {
                   const px = Math.max(0, Math.min(351, st.x + dx));
@@ -684,15 +793,27 @@ function createJsonOutput(obj) {
                 }
               }
 
+              rt.lastDetectedGal = detectedGal;
               if (detectedGal !== null) {
                 rt.targetGal = detectedGal;
                 if (detectedGal > maxDetectedAcrossAll) {
                   maxDetectedAcrossAll = detectedGal;
                 }
+                const galStr = detectedGal >= 10 ? detectedGal.toFixed(1) : detectedGal.toFixed(2);
+                stationSummaries.push(`${st.name}:${galStr}`);
+              } else {
+                stationSummaries.push(`${st.name}:---(非検出)`);
               }
             });
 
-            // 震度2相当（8.0 gal）以上を検知したらチャイム通知
+            const elapsedMs = Math.round(performance.now() - fetchStart);
+            const summaryText = stationSummaries.length > 0
+              ? `${display} [${elapsedMs}ms] → ${stationSummaries.join(' / ')}`
+              : `${display} [${elapsedMs}ms] → 観測点0件`;
+
+            document.getElementById('latest-gal-snapshot').textContent = `最新GAL取得: ${summaryText}`;
+            pushLog('GAL', summaryText);
+
             if (maxDetectedAcrossAll >= 8.0) {
               playAlertChime();
             }
@@ -706,8 +827,10 @@ function createJsonOutput(obj) {
         state.isLiveConnected = true;
         updateConnectionUI(true, `GAS受信成功・最新データ時刻 ${display} JST`);
       } catch (err) {
+        const elapsedMs = Math.round(performance.now() - fetchStart);
         state.isLiveConnected = false;
         updateConnectionUI(false, `GAS取得エラー: ${err.message}（デモ波形で継続）`);
+        pushLog('ERR', `[${elapsedMs}ms] ${err.message}`);
       } finally {
         state.isFetching = false;
         state.nextPollAtMs = Date.now() + state.pollIntervalMs;
@@ -739,11 +862,6 @@ function createJsonOutput(obj) {
       }
     }
 
-    /**
-     * ============================================================================
-     * テスト地震シミュレータ（P波・S波・距離減衰・伝播遅延）
-     * ============================================================================
-     */
     function triggerSimulatedQuake(maxGal = 85) {
       const epicenter = state.stations[0] || { x: 260, y: 180 };
       const stationDelays = {};
@@ -765,17 +883,12 @@ function createJsonOutput(obj) {
       if (maxGal >= 8.0) playAlertChime();
 
       const info = getIntensityInfo(maxGal);
-      document.getElementById('status-message').textContent =
-        `⚡ テスト地震発生（最大 ${maxGal.toFixed(0)} gal / 震度${info.label}相当）`;
+      const msg = `⚡ テスト地震発生（最大 ${maxGal.toFixed(0)} gal / 震度${info.label}相当）`;
+      document.getElementById('status-message').textContent = msg;
+      pushLog('INFO', `テスト地震トリガー: 最大${maxGal.toFixed(0)}gal (震度${info.label}相当)`);
     }
 
-    /**
-     * ============================================================================
-     * 60fps 疑似地震波形 (-^-) 更新 & レンダリング
-     * ============================================================================
-     */
     function updateWaveforms(nowMs) {
-      // シミュレーションモードまたはテスト地震発生中のターゲットGal更新
       if (!state.isLiveConnected || state.activeQuakeEvent) {
         state.stations.forEach((st, idx) => {
           const rt = ensureRuntime(st.id);
@@ -814,17 +927,14 @@ function createJsonOutput(obj) {
         }
       }
 
-      // 各観測点の波形プロット更新
       state.stations.forEach(st => {
         const rt = ensureRuntime(st.id);
 
-        // 5秒間隔のポーリング間も滑らかに追従
         rt.currentGal += (rt.targetGal - rt.currentGal) * 0.16;
         if (rt.currentGal > rt.peakGal) {
           rt.peakGal = rt.currentGal;
         }
 
-        // 疑似地震波形 (-^-) スパイク生成
         const freq = 0.42 + Math.min(0.45, Math.log10(rt.currentGal + 1) * 0.15);
         rt.phase += freq;
 
@@ -886,7 +996,6 @@ function createJsonOutput(obj) {
 
       ctx.clearRect(0, 0, w, h);
 
-      // 基線
       ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
       ctx.lineWidth = 1 * dpr;
       ctx.beginPath();
@@ -894,7 +1003,6 @@ function createJsonOutput(obj) {
       ctx.lineTo(w, midY);
       ctx.stroke();
 
-      // 波形トレース (-^-)
       const samples = rt.samples;
       const len = samples.length;
       const stepX = w / (len - 1);
@@ -921,7 +1029,6 @@ function createJsonOutput(obj) {
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      // ペン先ドット
       const lastY = midY - samples[len - 1] * (midY * 0.86);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
@@ -929,11 +1036,6 @@ function createJsonOutput(obj) {
       ctx.fill();
     }
 
-    /**
-     * ============================================================================
-     * UI構築 & イベント管理
-     * ============================================================================
-     */
     function rebuildStationListUI() {
       const container = document.getElementById('station-list');
       const manageContainer = document.getElementById('manage-station-list');
@@ -1009,7 +1111,7 @@ function createJsonOutput(obj) {
       const callsPerDayBase = Math.floor(86400 / (state.pollIntervalMs / 1000));
       let extraSyncCalls = 0;
       if (state.syncMode === 'every') extraSyncCalls = callsPerDayBase;
-      else if (state.syncMode === 'smart') extraSyncCalls = 1440; // 1分ごと
+      else if (state.syncMode === 'smart') extraSyncCalls = 1440;
 
       const total = callsPerDayBase + extraSyncCalls;
       const el = document.getElementById('quota-estimate');
@@ -1035,6 +1137,15 @@ function createJsonOutput(obj) {
       }
     }
 
+    function updateLogFilterButtonsUI() {
+      document.querySelectorAll('.log-filter-btn').forEach(btn => {
+        const active = btn.dataset.logFilter === state.logFilter;
+        btn.className = active
+          ? 'log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono bg-sky-500/25 text-sky-300 border border-sky-500/40'
+          : 'log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-slate-200 border border-transparent';
+      });
+    }
+
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, m => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -1042,7 +1153,6 @@ function createJsonOutput(obj) {
     }
 
     function bindEvents() {
-      // プリセット選択肢注入
       const presetSelect = document.getElementById('preset-select');
       PRESET_STATIONS.forEach(p => {
         const opt = document.createElement('option');
@@ -1051,17 +1161,38 @@ function createJsonOutput(obj) {
         presetSelect.appendChild(opt);
       });
 
-      // GASテンプレートコードセット
       const gasTextarea = document.getElementById('gas-source-textarea');
       gasTextarea.value = GAS_TEMPLATE_CODE;
 
-      // ドロワー開閉
+      // ログパネル開閉・フィルタ・消去
+      document.getElementById('btn-toggle-log').addEventListener('click', () => {
+        state.logPanelOpen = !state.logPanelOpen;
+        if (state.logPanelOpen) unreadErrorCount = 0;
+        saveState();
+        renderLogs();
+      });
+
+      document.querySelectorAll('.log-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.logFilter = btn.dataset.logFilter;
+          saveState();
+          updateLogFilterButtonsUI();
+          renderLogs();
+        });
+      });
+
+      document.getElementById('btn-clear-log').addEventListener('click', () => {
+        logHistory.length = 0;
+        unreadErrorCount = 0;
+        renderLogs();
+      });
+
+      // 設定ドロワー開閉
       const drawer = document.getElementById('settings-drawer');
       document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
         drawer.classList.toggle('hidden');
       });
 
-      // 3タブ切替
       const tabs = [
         { btn: document.getElementById('tab-gas'), panel: document.getElementById('panel-gas') },
         { btn: document.getElementById('tab-stations'), panel: document.getElementById('panel-stations') },
@@ -1081,7 +1212,6 @@ function createJsonOutput(obj) {
         });
       });
 
-      // GAS URL・間隔・同期設定
       const gasUrlInput = document.getElementById('gas-url-input');
       const pollSelect = document.getElementById('poll-interval-select');
       const syncSelect = document.getElementById('sync-mode-select');
@@ -1095,6 +1225,7 @@ function createJsonOutput(obj) {
         state.gasUrl = gasUrlInput.value.trim();
         state.lastTimeSyncMs = 0;
         saveState();
+        pushLog('INFO', state.gasUrl ? 'GAS URLを更新しました' : 'GAS URLをクリアしました');
         fetchKmoniViaGas();
       });
 
@@ -1103,6 +1234,7 @@ function createJsonOutput(obj) {
         state.nextPollAtMs = Date.now() + state.pollIntervalMs;
         saveState();
         updateQuotaEstimate();
+        pushLog('INFO', `取得間隔を ${state.pollIntervalMs / 1000}秒 に変更`);
       });
 
       syncSelect.addEventListener('change', () => {
@@ -1117,10 +1249,10 @@ function createJsonOutput(obj) {
         state.lastTimeSyncMs = 0;
         saveState();
         document.getElementById('status-message').textContent = 'GASプロキシ経由で強震モニタへ接続中...';
+        pushLog('INFO', '手動GAS接続テストを実行中...');
         fetchKmoniViaGas();
       });
 
-      // GASコード表示・コピー
       const gasCodeBox = document.getElementById('gas-code-box');
       document.getElementById('btn-toggle-gas-code').addEventListener('click', () => {
         gasCodeBox.classList.toggle('hidden');
@@ -1135,7 +1267,6 @@ function createJsonOutput(obj) {
         setTimeout(() => { copyBtn.textContent = orig; }, 1500);
       });
 
-      // 地点追加・登録・並び替え
       document.getElementById('btn-add-preset').addEventListener('click', () => {
         const p = PRESET_STATIONS.find(item => item.id === presetSelect.value);
         if (!p) return;
@@ -1149,6 +1280,7 @@ function createJsonOutput(obj) {
         });
         saveState();
         rebuildStationListUI();
+        pushLog('INFO', `観測点追加: ${p.name} (XY:${xy.x},${xy.y})`);
       });
 
       const coordType = document.getElementById('custom-coord-type');
@@ -1195,6 +1327,7 @@ function createJsonOutput(obj) {
         val2.value = '';
         saveState();
         rebuildStationListUI();
+        pushLog('INFO', `カスタム地点登録: ${name} (XY:${x},${y})`);
       });
 
       document.getElementById('manage-station-list').addEventListener('click', (e) => {
@@ -1205,7 +1338,10 @@ function createJsonOutput(obj) {
 
         if (action === 'del') {
           const removed = state.stations.splice(idx, 1)[0];
-          if (removed) runtimeMap.delete(removed.id);
+          if (removed) {
+            runtimeMap.delete(removed.id);
+            pushLog('INFO', `観測点削除: ${removed.name}`);
+          }
         } else if (action === 'up' && idx > 0) {
           [state.stations[idx - 1], state.stations[idx]] = [state.stations[idx], state.stations[idx - 1]];
         } else if (action === 'down' && idx < state.stations.length - 1) {
@@ -1215,7 +1351,6 @@ function createJsonOutput(obj) {
         rebuildStationListUI();
       });
 
-      // サウンド切替
       updateSoundButtonUI();
       document.getElementById('btn-sound-toggle').addEventListener('click', () => {
         state.soundEnabled = !state.soundEnabled;
@@ -1224,7 +1359,6 @@ function createJsonOutput(obj) {
         if (state.soundEnabled) playAlertChime();
       });
 
-      // テスト揺れ・PEAKリセット・ゲイン・背景透過切替
       document.getElementById('btn-test-quake').addEventListener('click', () => triggerSimulatedQuake(95));
       document.querySelectorAll('.sim-preset-btn').forEach(btn => {
         btn.addEventListener('click', () => triggerSimulatedQuake(parseFloat(btn.dataset.simGal) || 65));
@@ -1232,6 +1366,7 @@ function createJsonOutput(obj) {
 
       document.getElementById('btn-reset-peak').addEventListener('click', () => {
         runtimeMap.forEach(rt => { rt.peakGal = rt.currentGal; });
+        pushLog('INFO', '最大値(MAX)をリセットしました');
       });
 
       const gainSlider = document.getElementById('gain-slider');
@@ -1249,7 +1384,6 @@ function createJsonOutput(obj) {
       });
     }
 
-    // 時計 & ポーリングカウントダウン更新
     function tickSecond() {
       const now = new Date();
       const jst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
@@ -1290,7 +1424,10 @@ function createJsonOutput(obj) {
     window.addEventListener('DOMContentLoaded', () => {
       loadState();
       bindEvents();
+      updateLogFilterButtonsUI();
       rebuildStationListUI();
+      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録)`);
+      renderLogs();
       startLoops();
     });
   </script>
