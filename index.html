@@ -421,10 +421,6 @@ function createJsonOutput(obj) {
 
     let knetCatalog = [];
 
-    /**
-     * プレート・カレ図法（正距円筒図法）で緯度経度 -> 352x400 の 3x3px ブロック中心座標へ変換
-     * 強震モニタ 352x400 領域: 経度 122.0°E〜148.0°E (26°), 緯度 24.0°N〜46.0°N (22°)
-     */
     function latLonToKmoni3x3(lat, lon) {
       const xExact = (lon - 122.0) * (352.0 / 26.0);
       const yExact = (46.0 - lat) * (400.0 / 22.0);
@@ -644,10 +640,6 @@ function createJsonOutput(obj) {
       listEl._currentItems = displayItems;
     }
 
-    /**
-     * 強震モニタカラーバー色判定（精査版）
-     * 無彩色（黒・白・グレー・海岸線/地図線）を除外しつつ、有彩色ドットを広めに拾う
-     */
     function rgbToGalDetailed(r, g, b, a) {
       if (a < 64) return null;
 
@@ -656,7 +648,6 @@ function createJsonOutput(obj) {
       const min = Math.min(rNorm, gNorm, bNorm);
       const d = max - min;
 
-      // 極端に暗いピクセルや無彩色（彩度0.10未満）は除外
       const saturation = max === 0 ? 0 : d / max;
       if (max < 0.08 || saturation < 0.10) return null;
 
@@ -669,8 +660,6 @@ function createJsonOutput(obj) {
         }
       }
 
-      // 強震モニタのカラーバーは 青(240°) -> 水色(180°) -> 緑(120°) -> 黄(60°) -> 赤(0°/360°) -> 紫/マゼンタ(300°)
-      // 0..255 を 0.00..0.85、255..360 を 0.85..1.00 として連続マッピング
       let normalizedPos = 0;
       if (h >= 255) {
         normalizedPos = 0.85 + ((360 - h) / 105) * 0.15;
@@ -708,7 +697,7 @@ function createJsonOutput(obj) {
       }
     }
 
-    const STORAGE_KEY = 'kmoni_gas_widget_v7';
+    const STORAGE_KEY = 'kmoni_gas_widget_v8';
     let state = {
       stations: [],
       gasUrl: '',
@@ -951,14 +940,16 @@ function createJsonOutput(obj) {
     /**
      * 3x3px ブロック中心 (cx, cy) を起点に段階的走査:
      * 1) ±1px (3x3ブロック)
-     * 2) ±2px (5x5補助)
-     * 3) ±3px (7x7広域補助)
+     * 2) ±2px (5x5)
+     * 3) ±3px (7x7)
+     * 4) ±5px (11x11 沿岸・プロット位置ズレ救済)
      */
     function detectGalIn3x3Block(cx, cy) {
       const radii = [
         { r: 1, tag: '3x3', penalty: 0.015 },
-        { r: 2, tag: '±2px', penalty: 0.03 },
-        { r: 3, tag: '±3px', penalty: 0.05 },
+        { r: 2, tag: '±2px', penalty: 0.035 },
+        { r: 3, tag: '±3px', penalty: 0.06 },
+        { r: 5, tag: '±5px', penalty: 0.09 },
       ];
 
       for (const { r, tag, penalty } of radii) {
@@ -990,20 +981,22 @@ function createJsonOutput(obj) {
         if (best) return best;
       }
 
-      // すべて未検出の場合、±3px内で最も彩度/輝度が高いRGBを診断用に返す
-      let fallbackPx = { px: cx, py: cy, r: 0, g: 0, b: 0, chroma: -1 };
-      for (let dy = -3; dy <= 3; dy++) {
-        for (let dx = -3; dx <= 3; dx++) {
+      // 未検出時: ±5px内で最も白(255,255,255)から離れているピクセルを診断用に記録
+      let nonWhitePx = null;
+      let bestDiff = 0;
+      for (let dy = -5; dy <= 5; dy++) {
+        for (let dx = -5; dx <= 5; dx++) {
           const px = Math.max(0, Math.min(351, cx + dx));
           const py = Math.max(0, Math.min(399, cy + dy));
           const d = decoderCtx.getImageData(px, py, 1, 1).data;
-          const chroma = Math.max(d[0], d[1], d[2]) - Math.min(d[0], d[1], d[2]);
-          if (chroma > fallbackPx.chroma) {
-            fallbackPx = { px, py, r: d[0], g: d[1], b: d[2], chroma };
+          const diff = (255 - d[0]) + (255 - d[1]) + (255 - d[2]);
+          if (diff > bestDiff) {
+            bestDiff = diff;
+            nonWhitePx = { px, py, r: d[0], g: d[1], b: d[2] };
           }
         }
       }
-      return { diagnostic: fallbackPx };
+      return { diagnostic: nonWhitePx };
     }
 
     async function fetchKmoniViaGas() {
@@ -1075,8 +1068,11 @@ function createJsonOutput(obj) {
                   rt.targetGal = 0.02;
                   stationSummaries.push(`${st.name}:---(未検出)`);
                 }
-                const diag = hit && hit.diagnostic ? hit.diagnostic : { px: st.x, py: st.y, r: 0, g: 0, b: 0 };
-                detailLines.push(`${st.name}=未検出(c@${st.x},${st.y} maxRgb@${diag.px},${diag.py}:rgb(${diag.r},${diag.g},${diag.b}) img${natW}x${natH})`);
+                const diag = hit && hit.diagnostic ? hit.diagnostic : null;
+                const diagStr = diag
+                  ? `nonWhite@${diag.px},${diag.py}:rgb(${diag.r},${diag.g},${diag.b})`
+                  : 'allWhite(255,255,255)';
+                detailLines.push(`${st.name}=未検出(c@${st.x},${st.y} ${diagStr} img${natW}x${natH})`);
               }
             });
 
@@ -1730,7 +1726,7 @@ function createJsonOutput(obj) {
       bindEvents();
       updateLogFilterButtonsUI();
       rebuildStationListUI();
-      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・プレート・カレ/3×3px精査版)`);
+      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・±5px救済・診断強化版)`);
       renderLogs();
       loadKnetCsvFromSameDir();
       startLoops();
