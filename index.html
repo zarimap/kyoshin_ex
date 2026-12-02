@@ -1,1088 +1,1058 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>強震モニタ Web — Kyoshin Monitor Web App</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <title>KMONI 疑似地震波形モニタ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            panel: 'rgba(13, 17, 23, 0.92)',
+            panelBorder: 'rgba(56, 68, 84, 0.75)',
+          }
+        }
+      }
+    };
+  </script>
   <style>
-    html, body {
-      height: 100%;
-      margin: 0;
-      padding: 0;
-      font-family: 'Inter', 'Hiragino Kaku Gothic ProN', 'Meiryo', system-ui, -apple-system, sans-serif;
+    * {
+      box-sizing: border-box;
+      user-select: none;
     }
-    #map {
+    body {
+      margin: 0;
+      padding: 10px;
+      background-color: #07090d;
+      background-image:
+        radial-gradient(rgba(56, 189, 248, 0.08) 1px, transparent 0);
+      background-size: 20px 20px;
+      color: #e2e8f0;
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+    /* Custom thin scrollbar for compact drawer */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 9999px;
+    }
+    .glass-widget {
+      background: rgba(11, 15, 22, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(71, 85, 105, 0.6);
+      box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(15, 23, 42, 0.8);
+    }
+    .waveform-canvas {
+      display: block;
       width: 100%;
       height: 100%;
-      min-height: 460px;
-      z-index: 1;
     }
-    .leaflet-container {
-      background: #0a0d14;
+    @keyframes pulse-fast {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
     }
-    .theme-light .leaflet-container {
-      background: #e5e7eb;
-    }
-    @keyframes pulse-ring {
-      0% { transform: scale(0.95); opacity: 0.9; }
-      50% { transform: scale(1.05); opacity: 0.5; }
-      100% { transform: scale(0.95); opacity: 0.9; }
-    }
-    .eew-pulse {
-      animation: pulse-ring 1.2s ease-in-out infinite;
-    }
-    .custom-scrollbar::-webkit-scrollbar {
-      width: 6px;
-    }
-    .custom-scrollbar::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    .custom-scrollbar::-webkit-scrollbar-thumb {
-      background: rgba(148, 163, 184, 0.35);
-      border-radius: 9999px;
+    .animate-pulse-fast {
+      animation: pulse-fast 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 overflow-hidden select-none">
-  <div id="appRoot" class="flex flex-col h-screen w-screen overflow-hidden">
-    <!-- Top Header / Status Bar (replaces #detectStatus & #status) -->
-    <header id="topBar" class="h-14 shrink-0 px-3 sm:px-4 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 z-30">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shrink-0">
-          <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">強震モニタ Web</h1>
-            <span id="detectBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
-              <span id="detectDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              <span id="detectText">監視中</span>
+<body>
+
+  <!-- 左上固定コンパクトウィジェットコンテナ -->
+  <div id="widget-root" class="w-full max-w-[390px] glass-widget rounded-xl overflow-hidden transition-all duration-200">
+    
+    <!-- ヘッダーバー -->
+    <div class="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <!-- ステータスインジケータ -->
+        <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>
+        <div class="truncate">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-bold tracking-wider text-slate-100">KMONI WAVE</span>
+            <span id="mode-badge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+              DEMO
             </span>
           </div>
-          <p id="apiStatusText" class="text-[11px] text-slate-400 truncate">P2P地震情報API v2 接続待機中...</p>
+          <div id="clock-display" class="text-[10px] font-mono text-slate-400 leading-tight">
+            ----/--/-- --:--:-- JST
+          </div>
         </div>
       </div>
 
-      <!-- Right Controls (#btns) -->
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <div class="hidden md:flex flex-col items-end mr-2 text-right">
-          <span id="jstClock" class="text-xs font-mono font-semibold text-slate-200">--:--:-- JST</span>
-          <span id="userLocLabel" class="text-[10px] text-slate-400">現在地: 東京</span>
-        </div>
-
-        <button id="btnSimEew" title="緊急地震速報 (P波/S波伝播) シミュレーション" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition cursor-pointer">
-          <i data-lucide="radio" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline">EEWテスト</span>
+      <!-- クイックアクションボタン群 -->
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btn-test-quake" title="テスト揺れ（P波・S波）を発生"
+          class="px-2 py-1 text-[11px] font-medium rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition active:scale-95 flex items-center gap-1">
+          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          <span>テスト揺れ</span>
         </button>
 
-        <button id="btnRefresh" title="最新データを再取得" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
-          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        <button id="btn-reset-peak" title="最大値(PEAK)をリセット"
+          class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition active:scale-95">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
         </button>
 
-        <button id="btnMute" title="アラーム音声のオン/オフ" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
-          <i id="iconMute" data-lucide="volume-2" class="w-4 h-4 text-emerald-400"></i>
-        </button>
-
-        <button id="btnHistory" title="地震履歴 (logwin)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
-          <i data-lucide="history" class="w-4 h-4"></i>
-          <span class="hidden sm:inline">履歴</span>
-        </button>
-
-        <button id="btnSettings" title="設定・MV2移行ガイド" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
-          <i data-lucide="settings" class="w-4 h-4"></i>
+        <button id="btn-toggle-drawer" title="地点登録・取得設定"
+          class="p-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 transition active:scale-95 flex items-center gap-1 text-[11px] font-medium">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          <span>地点/設定</span>
         </button>
       </div>
-    </header>
+    </div>
 
-    <!-- Main Workspace -->
-    <main class="relative flex-1 w-full overflow-hidden flex">
-      <!-- Map Area -->
-      <div class="relative flex-1 h-full">
-        <div id="map"></div>
+    <!-- ステータス通知バー（CORSフォールバックやテスト揺れ通知） -->
+    <div id="status-banner" class="px-3 py-1 bg-slate-950/80 border-b border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+      <span id="status-message" class="truncate">シミュレーション待機中（微動ノイズ監視）</span>
+      <span id="latency-badge" class="font-mono text-slate-500 shrink-0 ml-2">60FPS</span>
+    </div>
 
-        <!-- EEW Alert Banner (hidden unless EEW active) -->
-        <div id="eewBanner" class="hidden absolute top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-20 bg-red-950/95 border-2 border-red-500 rounded-xl p-3 shadow-2xl backdrop-blur-md">
-          <div class="flex items-start justify-between gap-3">
-            <div class="flex items-start gap-2.5">
-              <div class="p-2 rounded-lg bg-red-500/20 text-red-400 eew-pulse shrink-0">
-                <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-              </div>
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span id="eewTag" class="px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-red-600 text-white">緊急地震速報</span>
-                  <span id="eewRegion" class="text-sm font-bold text-white">--</span>
-                </div>
-                <p id="eewMetrics" class="text-xs text-red-200 mt-0.5">M-- / 深さ --km / 予想最大震度 --</p>
-                <p id="eewArrival" class="text-xs font-mono font-semibold text-amber-300 mt-1">現在地へのS波到達予測: 計算中...</p>
-              </div>
-            </div>
-            <button id="btnStopSim" class="px-2 py-1 text-xs rounded bg-red-900 hover:bg-red-800 text-red-100 border border-red-700 shrink-0 cursor-pointer">解除</button>
-          </div>
-        </div>
+    <!-- 波形リスト表示エリア -->
+    <div id="station-list" class="divide-y divide-slate-800/80 max-h-[540px] overflow-y-auto">
+      <!-- JavaScriptで動的に観測点カードを生成 -->
+    </div>
 
-        <!-- Floating EQinfo Card (Bottom Left, replaces div.EQinfo & #bottomLeft) -->
-        <section id="eqInfoCard" class="absolute bottom-3 left-3 z-20 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-slate-900/90 border border-slate-700/80 rounded-xl p-3.5 shadow-xl backdrop-blur-md">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">選択中の地震情報</span>
-            <span id="eqMaxScaleBadge" class="px-2 py-0.5 rounded text-xs font-bold bg-slate-800 text-slate-200">震度 --</span>
-          </div>
-          <h2 id="eqEpicenter" class="text-sm sm:text-base font-bold text-white truncate">データを読み込み中...</h2>
-          <div class="grid grid-cols-3 gap-2 mt-2.5 text-center">
-            <div class="bg-slate-800/80 rounded-lg p-1.5">
-              <div class="text-[10px] text-slate-400">規模</div>
-              <div id="eqMag" class="text-xs font-bold text-slate-100">M--</div>
-            </div>
-            <div class="bg-slate-800/80 rounded-lg p-1.5">
-              <div class="text-[10px] text-slate-400">深さ</div>
-              <div id="eqDepth" class="text-xs font-bold text-slate-100">-- km</div>
-            </div>
-            <div class="bg-slate-800/80 rounded-lg p-1.5">
-              <div class="text-[10px] text-slate-400">津波</div>
-              <div id="eqTsunami" class="text-xs font-bold text-emerald-400">なし</div>
-            </div>
-          </div>
-          <div class="mt-2.5 flex items-center justify-between text-[11px] text-slate-400">
-            <span id="eqTime">--/-- --:--</span>
-            <span id="eqDist">震央距離: -- km</span>
-          </div>
-        </section>
-
-        <!-- Intensity Color Scale Legend (Bottom Right, replaces #scale & #bottomRight) -->
-        <aside id="scaleLegend" class="hidden sm:flex flex-col gap-1.5 absolute bottom-8 right-3 z-20 bg-slate-900/90 border border-slate-700/80 rounded-xl p-2.5 shadow-xl backdrop-blur-md">
-          <div class="text-[10px] font-semibold text-slate-400 text-center">震度スケール</div>
-          <div class="flex items-center gap-1 text-[10px] font-bold">
-            <span class="px-1.5 py-0.5 rounded bg-[#4a5568] text-white" title="震度1">1</span>
-            <span class="px-1.5 py-0.5 rounded bg-[#2b6cb0] text-white" title="震度2">2</span>
-            <span class="px-1.5 py-0.5 rounded bg-[#38a169] text-white" title="震度3">3</span>
-            <span class="px-1.5 py-0.5 rounded bg-[#d69e2e] text-slate-950" title="震度4">4</span>
-            <span class="px-1.5 py-0.5 rounded bg-[#dd6b20] text-white" title="震度5弱">5-</span>
-            <span class="px-1.5 py-0.5 rounded bg-[#e53e3e] text-white" title="震度5強">5+</span>
-            <span class="px-1.5 py-0.5 rounded bg-[#b83280] text-white" title="震度6弱">6-</span>
-            <span class="px-1.5 py-0.5 rounded bg-[#805ad5] text-white" title="震度6強">6+</span>
-            <span class="px-1.5 py-0.5 rounded bg-[#553c9a] text-white" title="震度7">7</span>
-          </div>
-          <div class="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
-            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full border border-sky-400 inline-block"></span>P波</span>
-            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full border border-rose-500 inline-block"></span>S波</span>
-          </div>
-        </aside>
+    <!-- 開閉式 設定・地点登録ドロワー -->
+    <div id="settings-drawer" class="hidden border-t border-slate-700/80 bg-slate-950/95 p-3 space-y-3 text-xs">
+      
+      <!-- タブ切替 -->
+      <div class="grid grid-cols-2 gap-1 p-0.5 bg-slate-900 rounded-lg border border-slate-800">
+        <button id="tab-stations" class="py-1.5 rounded-md font-medium bg-slate-800 text-sky-300 shadow-sm transition">
+          地点登録・管理
+        </button>
+        <button id="tab-system" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
+          取得・波形設定
+        </button>
       </div>
 
-      <!-- History Drawer (replaces div.historyWindow / logwin.html) -->
-      <aside id="historyDrawer" class="hidden w-80 sm:w-96 max-w-full h-full bg-slate-900 border-l border-slate-800 flex flex-col z-25 shrink-0">
-        <div class="p-3.5 border-b border-slate-800 flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <i data-lucide="list" class="w-4 h-4 text-sky-400"></i>
-            <h2 class="text-sm font-bold">地震発生履歴</h2>
+      <!-- タブ1: 地点登録・管理 -->
+      <div id="panel-stations" class="space-y-2.5">
+        <!-- プリセットから追加 -->
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">主要観測点プリセットから追加</label>
+          <div class="flex gap-1.5">
+            <select id="preset-select" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-sky-500">
+              <!-- JSでプリセット注入 -->
+            </select>
+            <button id="btn-add-preset" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition shrink-0">
+              追加
+            </button>
           </div>
-          <button id="btnCloseHistory" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
         </div>
-        <div class="px-3.5 py-2 border-b border-slate-800 flex items-center gap-2">
-          <label for="filterMinScale" class="text-xs text-slate-400 shrink-0">表示フィルタ:</label>
-          <select id="filterMinScale" class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100">
-            <option value="0">すべて表示 (震度1以上)</option>
-            <option value="30">震度3以上</option>
-            <option value="40">震度4以上</option>
-            <option value="45">震度5弱以上</option>
+
+        <!-- カスタム地点登録（緯度経度 or Kmoni画像XY） -->
+        <div class="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-300">カスタム地点登録</span>
+            <select id="custom-coord-type" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-300">
+              <option value="latlon">緯度・経度 (自動変換)</option>
+              <option value="xy">Kmoni画像 X / Y (352×400)</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <input id="custom-name" type="text" placeholder="地点名 (例: 自宅)"
+              class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+            <input id="custom-val1" type="number" step="any" placeholder="緯度 (35.68)"
+              class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+            <input id="custom-val2" type="number" step="any" placeholder="経度 (139.76)"
+              class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+            <button id="btn-add-custom" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg px-2 py-1 transition">
+              登録
+            </button>
+          </div>
+        </div>
+
+        <!-- 登録済み地点リスト（順序変更・削除） -->
+        <div>
+          <div class="text-[11px] text-slate-400 mb-1 flex justify-between">
+            <span>登録済み地点一覧</span>
+            <span id="station-count-label" class="font-mono text-slate-500">0地点</span>
+          </div>
+          <div id="manage-station-list" class="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+            <!-- JSで管理アイテム生成 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- タブ2: 取得・波形設定 -->
+      <div id="panel-system" class="hidden space-y-2.5">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">データ取得モード</label>
+          <select id="fetch-mode-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 focus:outline-none focus:border-sky-500">
+            <option value="auto">自動（Kmoni接続試行 → CORS時デモ自動切替）</option>
+            <option value="live">Kmoni リアルタイム取得のみ（要CORS許可/プロキシ）</option>
+            <option value="demo">シミュレーション / テスト専用モード</option>
           </select>
         </div>
-        <div id="historyList" class="flex-1 overflow-y-auto custom-scrollbar p-2.5 space-y-2">
-          <!-- Populated dynamically -->
-        </div>
-      </aside>
-    </main>
 
-    <!-- Toast Container -->
-    <div id="toastContainer" class="fixed top-16 right-3 z-50 flex flex-col gap-2 pointer-events-none"></div>
-
-    <!-- Settings & Migration Modal (replaces #popup & #poptab) -->
-    <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3">
-      <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-          <h2 class="text-sm sm:text-base font-bold flex items-center gap-2">
-            <i data-lucide="sliders" class="w-4 h-4 text-sky-400"></i>
-            設定 &amp; MV2→Web移行ガイド
-          </h2>
-          <button id="btnCloseSettings" class="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">
+            CORSプロキシURL（任意・実データ取得用）
+          </label>
+          <input id="cors-proxy-input" type="text" placeholder="例: https://corsproxy.io/?"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+          <p class="text-[10px] text-slate-500 mt-1 leading-relaxed">
+            ※ 強震モニタ(kmoni.bosai.go.jp)はブラウザのCORS制限により直接ピクセル読取がブロックされるため、プロキシ未指定時は自動でシミュレーション波形が動作します。
+          </p>
         </div>
 
-        <!-- Tabs (#poptab) -->
-        <div class="flex border-b border-slate-800 bg-slate-950/50 text-xs font-medium">
-          <button data-tab="notify" class="tab-btn flex-1 py-2.5 px-2 text-center border-b-2 border-sky-400 text-sky-400 cursor-pointer">通知・音声</button>
-          <button data-tab="display" class="tab-btn flex-1 py-2.5 px-2 text-center border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">表示・地図</button>
-          <button data-tab="location" class="tab-btn flex-1 py-2.5 px-2 text-center border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">現在地</button>
-          <button data-tab="migration" class="tab-btn flex-1 py-2.5 px-2 text-center border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">MV2移行</button>
+        <!-- テスト揺れ詳細トリガー -->
+        <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1.5">
+          <span class="block text-[11px] font-semibold text-slate-300">テスト地震シミュレータ（規模指定）</span>
+          <div class="grid grid-cols-4 gap-1">
+            <button data-sim-gal="18" class="sim-preset-btn py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-500/40 font-mono text-[10px]">
+              震度3<br><span class="text-[9px] opacity-80">~18gal</span>
+            </button>
+            <button data-sim-gal="65" class="sim-preset-btn py-1 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-500/40 font-mono text-[10px]">
+              震度4<br><span class="text-[9px] opacity-80">~65gal</span>
+            </button>
+            <button data-sim-gal="190" class="sim-preset-btn py-1 rounded bg-orange-500/20 hover:bg-orange-500/35 text-orange-300 border border-orange-500/40 font-mono text-[10px]">
+              震度5強<br><span class="text-[9px] opacity-80">~190gal</span>
+            </button>
+            <button data-sim-gal="480" class="sim-preset-btn py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 font-mono text-[10px]">
+              震度6強<br><span class="text-[9px] opacity-80">~480gal</span>
+            </button>
+          </div>
         </div>
 
-        <!-- Tab Contents (#popcontents) -->
-        <div class="p-4 overflow-y-auto custom-scrollbar space-y-4 text-xs sm:text-sm">
-          <!-- Tab 1: Notify & Sound -->
-          <div id="tab-notify" class="tab-panel space-y-4">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <div class="font-semibold text-slate-100">アラーム鳴動の最小震度</div>
-                <div class="text-xs text-slate-400">新規地震を検知した際にアラームを鳴らすしきい値</div>
-              </div>
-              <select id="setAlarmMinScale" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
-                <option value="10">震度1以上</option>
-                <option value="30">震度3以上</option>
-                <option value="40">震度4以上</option>
-                <option value="45">震度5弱以上</option>
-              </select>
-            </div>
-
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <div class="font-semibold text-slate-100">アラーム音量 (Web Audio)</div>
-                <div class="text-xs text-slate-400">元の sound/alarm15.wav をWeb Audio APIで合成再生</div>
-              </div>
-              <div class="flex items-center gap-2">
-                <input id="setVolume" type="range" min="0" max="100" value="60" class="w-24 accent-sky-400 cursor-pointer" />
-                <button id="btnTestAlarm" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs cursor-pointer">試聴</button>
-              </div>
-            </div>
-
-            <label class="flex items-center justify-between gap-3 cursor-pointer">
-              <div>
-                <div class="font-semibold text-slate-100">音声読み上げ (Web Speech API)</div>
-                <div class="text-xs text-slate-400">chrome.tts の代わりにブラウザの日本語音声合成を使用</div>
-              </div>
-              <input id="setTtsEnabled" type="checkbox" class="w-4 h-4 accent-sky-400 cursor-pointer" />
-            </label>
-
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <div class="font-semibold text-slate-100">デスクトップ通知 (Notifications API)</div>
-                <div class="text-xs text-slate-400">chrome.notifications の代替としてブラウザ通知を使用</div>
-              </div>
-              <button id="btnRequestNotify" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium cursor-pointer">通知を許可</button>
-            </div>
-          </div>
-
-          <!-- Tab 2: Display & Map -->
-          <div id="tab-display" class="tab-panel hidden space-y-4">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <div class="font-semibold text-slate-100">地図テーマ (base_map_black / white)</div>
-                <div class="text-xs text-slate-400">ダークテーマとライトテーマを切り替え</div>
-              </div>
-              <select id="setTheme" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
-                <option value="dark">ダーク (黒基調)</option>
-                <option value="light">ライト (白基調)</option>
-              </select>
-            </div>
-
-            <label class="flex items-center justify-between gap-3 cursor-pointer">
-              <div>
-                <div class="font-semibold text-slate-100">P波・S波 伝播円表示 (#PSWave)</div>
-                <div class="text-xs text-slate-400">緊急地震速報・テスト時にP波とS波の到達範囲を描画</div>
-              </div>
-              <input id="setShowPSWave" type="checkbox" class="w-4 h-4 accent-sky-400 cursor-pointer" />
-            </label>
-
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <div class="font-semibold text-slate-100">自動ポーリング間隔</div>
-                <div class="text-xs text-slate-400">background.js の常時監視ループをWebタイマーで再現</div>
-              </div>
-              <select id="setPollInterval" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
-                <option value="15">15秒ごと</option>
-                <option value="30">30秒ごと</option>
-                <option value="60">60秒ごと</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Tab 3: Location -->
-          <div id="tab-location" class="tab-panel hidden space-y-4">
-            <div>
-              <div class="font-semibold text-slate-100 mb-1">到着予測・距離計算の基準地点</div>
-              <div class="text-xs text-slate-400 mb-2">震央からの距離とS波到達予測時間の計算に使用します。</div>
-              <div class="flex gap-2">
-                <select id="setPresetCity" class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
-                  <option value="tokyo">東京 (35.6812, 139.7671)</option>
-                  <option value="osaka">大阪 (34.6937, 135.5023)</option>
-                  <option value="sendai">仙台 (38.2682, 140.8694)</option>
-                  <option value="morioka">盛岡 (39.7020, 141.1545)</option>
-                  <option value="sapporo">札幌 (43.0618, 141.3545)</option>
-                  <option value="fukuoka">福岡 (33.5902, 130.4017)</option>
-                </select>
-                <button id="btnGeolocate" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer shrink-0">GPS取得</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Tab 4: MV2 -> Web Migration -->
-          <div id="tab-migration" class="tab-panel hidden space-y-3 text-xs text-slate-300">
-            <p class="text-slate-400">
-              元の MV2 Chrome拡張 (<code class="text-sky-300">zarimap/KyoshinExtensionBackup</code>) の主要機能を標準Web APIへ置き換えています:
-            </p>
-            <div class="border border-slate-800 rounded-xl overflow-hidden">
-              <table class="w-full text-left border-collapse">
-                <thead class="bg-slate-800/80 text-slate-200">
-                  <tr>
-                    <th class="p-2">MV2 拡張機能</th>
-                    <th class="p-2">Webアプリ実装</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800">
-                  <tr>
-                    <td class="p-2 font-mono text-[11px] text-amber-300">background.html</td>
-                    <td class="p-2">ブラウザ内ポーリング (<code class="text-sky-300">fetch</code>)</td>
-                  </tr>
-                  <tr>
-                    <td class="p-2 font-mono text-[11px] text-amber-300">kmoni.bosai.go.jp (HTTP)</td>
-                    <td class="p-2">CORS対応 HTTPS API (P2P地震情報 v2)</td>
-                  </tr>
-                  <tr>
-                    <td class="p-2 font-mono text-[11px] text-amber-300">chrome.notifications</td>
-                    <td class="p-2">Web Notifications API + トースト</td>
-                  </tr>
-                  <tr>
-                    <td class="p-2 font-mono text-[11px] text-amber-300">chrome.tts</td>
-                    <td class="p-2">Web Speech API (<code class="text-sky-300">speechSynthesis</code>)</td>
-                  </tr>
-                  <tr>
-                    <td class="p-2 font-mono text-[11px] text-amber-300">sound/alarm15.wav</td>
-                    <td class="p-2">Web Audio API シンセサイザー</td>
-                  </tr>
-                  <tr>
-                    <td class="p-2 font-mono text-[11px] text-amber-300">base_map_*.png</td>
-                    <td class="p-2">Leaflet + ArcGIS Dark/Light タイル</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+        <!-- 波形ゲイン（感度）調整 -->
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] text-slate-400">波形増幅率 (表示感度)</span>
+          <div class="flex items-center gap-2">
+            <input id="gain-slider" type="range" min="0.5" max="3.0" step="0.1" value="1.2" class="w-24 accent-sky-400" />
+            <span id="gain-value" class="font-mono text-[11px] text-sky-300 w-8 text-right">1.2x</span>
           </div>
         </div>
       </div>
+
     </div>
   </div>
 
+  <!-- 隠しCanvas（Kmoniリアルタイム画像のピクセルデコード用） -->
+  <canvas id="kmoni-decoder-canvas" width="352" height="400" class="hidden"></canvas>
+
   <script>
-    (function () {
-      'use strict';
+    /**
+     * ============================================================================
+     * KMONI 疑似地震波形モニタ - コアロジック
+     * ============================================================================
+     */
 
-      // --- Constants & Grounded Data ---
-      const CITIES = {
-        tokyo: { name: '東京', lat: 35.6812, lon: 139.7671 },
-        osaka: { name: '大阪', lat: 34.6937, lon: 135.5023 },
-        sendai: { name: '仙台', lat: 38.2682, lon: 140.8694 },
-        morioka: { name: '盛岡', lat: 39.7020, lon: 141.1545 },
-        sapporo: { name: '札幌', lat: 43.0618, lon: 141.3545 },
-        fukuoka: { name: '福岡', lat: 33.5902, lon: 130.4017 }
+    // 1. 主要観測点プリセット（緯度経度およびKmoni 352x400投影座標）
+    const PRESET_STATIONS = [
+      { id: 'morioka', name: '盛岡', region: '岩手県', lat: 39.7036, lon: 141.1527 },
+      { id: 'tokyo',   name: '東京・千代田', region: '東京都', lat: 35.6895, lon: 139.6917 },
+      { id: 'sendai',  name: '仙台', region: '宮城県', lat: 38.2682, lon: 140.8694 },
+      { id: 'sapporo', name: '札幌', region: '北海道', lat: 43.0618, lon: 141.3545 },
+      { id: 'niigata', name: '新潟', region: '新潟県', lat: 37.9161, lon: 139.0364 },
+      { id: 'nagoya',  name: '名古屋', region: '愛知県', lat: 35.1815, lon: 136.9066 },
+      { id: 'osaka',   name: '大阪', region: '大阪府', lat: 34.6937, lon: 135.5023 },
+      { id: 'hiroshima', name: '広島', region: '広島県', lat: 34.3853, lon: 132.4553 },
+      { id: 'fukuoka', name: '福岡', region: '福岡県', lat: 33.5902, lon: 130.4017 },
+      { id: 'kumamoto', name: '熊本', region: '熊本県', lat: 32.8032, lon: 130.7079 },
+      { id: 'naha',    name: '那覇', region: '沖縄県', lat: 26.2124, lon: 127.6809 },
+    ];
+
+    /**
+     * 緯度経度 -> 防災科研 強震モニタ (352x400) ピクセル座標変換
+     * Kmoni標準図法近似式（日本列島領域: 緯度 24°~46°, 経度 122°~148°）
+     */
+    function latLonToKmoniXY(lat, lon) {
+      // Kmoni標準マップの線形・メルカトル近似マッピング (352x400)
+      const x = Math.round((lon - 122.0) * (352 / 26.0));
+      const y = Math.round((46.0 - lat) * (400 / 22.0));
+      return {
+        x: Math.max(0, Math.min(351, x)),
+        y: Math.max(0, Math.min(399, y))
       };
+    }
 
-      const SCALE_META = {
-        10: { label: '震度1', short: '1', bg: '#4a5568', fg: '#ffffff' },
-        20: { label: '震度2', short: '2', bg: '#2b6cb0', fg: '#ffffff' },
-        30: { label: '震度3', short: '3', bg: '#38a169', fg: '#ffffff' },
-        40: { label: '震度4', short: '4', bg: '#d69e2e', fg: '#0f172a' },
-        45: { label: '震度5弱', short: '5-', bg: '#dd6b20', fg: '#ffffff' },
-        50: { label: '震度5強', short: '5+', bg: '#e53e3e', fg: '#ffffff' },
-        55: { label: '震度6弱', short: '6-', bg: '#b83280', fg: '#ffffff' },
-        60: { label: '震度6強', short: '6+', bg: '#805ad5', fg: '#ffffff' },
-        70: { label: '震度7', short: '7', bg: '#553c9a', fg: '#ffffff' }
-      };
+    /**
+     * Kmoni カラーバー(RGB) -> 加速度(Gal) 変換テーブル & アルゴリズム
+     * 強震モニタのリアルタイムPGA（最大加速度）カラースケールは
+     * 対数スケール (0.01 gal 〜 1000 gal) で青→水色→緑→黄→橙→赤→紫と変化する
+     */
+    function rgbToGal(r, g, b, a) {
+      if (a < 128) return null; // 透明ピクセル（観測点なし）
 
-      const FALLBACK_QUAKES = [
-        {
-          id: 'sample-1',
-          time: '2026/12/02 10:42:15',
-          earthquake: {
-            time: '2026/12/02 10:42:00',
-            hypocenter: { name: '宮城県沖', latitude: 38.2, longitude: 141.9, depth: 50, magnitude: 4.6 },
-            maxScale: 30,
-            domesticTsunami: 'None'
-          },
-          points: [
-            { pref: '宮城県', addr: '石巻市泉町', scale: 30 },
-            { pref: '宮城県', addr: '仙台宮城野区苦竹', scale: 20 },
-            { pref: '岩手県', addr: '盛岡市山王町', scale: 20 }
-          ]
-        },
-        {
-          id: 'sample-2',
-          time: '2026/12/02 07:15:30',
-          earthquake: {
-            time: '2026/12/02 07:15:00',
-            hypocenter: { name: '茨城県南部', latitude: 36.1, longitude: 139.9, depth: 40, magnitude: 4.1 },
-            maxScale: 30,
-            domesticTsunami: 'None'
-          },
-          points: [
-            { pref: '茨城県', addr: 'つくば市天王台', scale: 30 },
-            { pref: '東京都', addr: '東京千代田区大手町', scale: 20 }
-          ]
-        },
-        {
-          id: 'sample-3',
-          time: '2026/12/01 22:08:10',
-          earthquake: {
-            time: '2026/12/01 22:08:00',
-            hypocenter: { name: '熊本県熊本地方', latitude: 32.8, longitude: 130.8, depth: 10, magnitude: 3.5 },
-            maxScale: 20,
-            domesticTsunami: 'None'
-          },
-          points: [
-            { pref: '熊本県', addr: '益城町宮園', scale: 20 }
-          ]
+      // RGBをHSVに変換して色相(Hue)から対数Gal値を逆算
+      const rNorm = r / 255, gNorm = g / 255, bNorm = b / 255;
+      const max = Math.max(rNorm, gNorm, bNorm);
+      const min = Math.min(rNorm, gNorm, bNorm);
+      const d = max - min;
+
+      // 彩度が極端に低い（背景地図のグレー線など）場合は観測点ではない
+      if (max === 0 || (d / max) < 0.35) return null;
+
+      let h = 0;
+      if (d !== 0) {
+        switch (max) {
+          case rNorm: h = ((gNorm - bNorm) / d + (gNorm < bNorm ? 6 : 0)) * 60; break;
+          case gNorm: h = ((bNorm - rNorm) / d + 2) * 60; break;
+          case bNorm: h = ((rNorm - gNorm) / d + 4) * 60; break;
         }
-      ];
-
-      // --- State ---
-      const defaultSettings = {
-        theme: 'dark',
-        alarmMinScale: 30,
-        soundEnabled: true,
-        volume: 60,
-        ttsEnabled: false,
-        showPSWave: true,
-        pollIntervalSec: 30,
-        cityKey: 'tokyo'
-      };
-
-      function loadSettings() {
-        try {
-          const raw = localStorage.getItem('kyoshin_web_settings_v1');
-          if (raw) return Object.assign({}, defaultSettings, JSON.parse(raw));
-        } catch (e) {}
-        return Object.assign({}, defaultSettings);
       }
 
-      function saveSettings() {
-        try {
-          localStorage.setItem('kyoshin_web_settings_v1', JSON.stringify(state.settings));
-        } catch (e) {}
+      // Kmoni色相マッピング:
+      // 青(240°: ~0.01gal) -> シアン(180°: ~0.1gal) -> 緑(120°: ~1gal)
+      // -> 黄(60°: ~10gal) -> 橙(30°: ~50gal) -> 赤(0°: ~200gal) -> マゼンタ(300°: ~1000gal)
+      let normalizedPos = 0; // 0.0 (0.01 gal) ~ 1.0 (1000 gal)
+      if (h >= 270 && h <= 330) {
+        // 赤〜マゼンタ（極大領域 200〜1000gal）
+        normalizedPos = 0.85 + ((360 - h) / 90) * 0.15;
+      } else if (h <= 245) {
+        normalizedPos = Math.max(0, Math.min(0.85, ((245 - h) / 245) * 0.85));
+      } else {
+        return 0.02;
       }
 
-      const state = {
-        settings: loadSettings(),
-        quakes: [],
-        selectedQuakeId: null,
-        lastSeenQuakeId: null,
-        userLocation: Object.assign({}, CITIES.tokyo),
-        historyOpen: false,
-        filterMinScale: 0,
-        eew: null, // { regionName, lat, lon, depthKm, magnitude, maxScale, originTimeMs, isTest }
-        apiLive: false
-      };
+      // 対数変換: 10^(-2 + normalizedPos * 5) => 0.01gal 〜 1000gal
+      const logGal = -2.0 + normalizedPos * 5.0;
+      return Math.pow(10, logGal);
+    }
 
-      if (CITIES[state.settings.cityKey]) {
-        state.userLocation = Object.assign({}, CITIES[state.settings.cityKey]);
+    /**
+     * Gal値から推定気象庁震度階級（および配色）を算出
+     */
+    function getIntensityInfo(gal) {
+      if (gal < 0.8) {
+        return { label: '0', sub: '無感', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.45)' };
+      } else if (gal < 2.5) {
+        return { label: '1', sub: '微震', color: '#34d399', bg: 'rgba(52, 211, 153, 0.18)', border: 'rgba(52, 211, 153, 0.5)' };
+      } else if (gal < 8.0) {
+        return { label: '2', sub: '軽震', color: '#a3e635', bg: 'rgba(163, 230, 53, 0.2)', border: 'rgba(163, 230, 53, 0.55)' };
+      } else if (gal < 25.0) {
+        return { label: '3', sub: '弱震', color: '#facc15', bg: 'rgba(250, 204, 21, 0.22)', border: 'rgba(250, 204, 21, 0.6)' };
+      } else if (gal < 80.0) {
+        return { label: '4', sub: '中震', color: '#fb923c', bg: 'rgba(251, 146, 60, 0.25)', border: 'rgba(251, 146, 60, 0.65)' };
+      } else if (gal < 140.0) {
+        return { label: '5弱', sub: '強震', color: '#f97316', bg: 'rgba(249, 115, 22, 0.28)', border: 'rgba(249, 115, 22, 0.75)' };
+      } else if (gal < 250.0) {
+        return { label: '5強', sub: '強震', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.3)', border: 'rgba(239, 68, 68, 0.8)' };
+      } else if (gal < 400.0) {
+        return { label: '6弱', sub: '烈震', color: '#e11d48', bg: 'rgba(225, 29, 72, 0.35)', border: 'rgba(225, 29, 72, 0.85)' };
+      } else if (gal < 600.0) {
+        return { label: '6強', sub: '烈震', color: '#c026d3', bg: 'rgba(192, 38, 211, 0.38)', border: 'rgba(192, 38, 211, 0.9)' };
+      } else {
+        return { label: '7', sub: '激震', color: '#a855f7', bg: 'rgba(168, 85, 247, 0.42)', border: 'rgba(168, 85, 247, 0.95)' };
       }
+    }
 
-      // --- DOM Refs ---
-      const el = {
-        appRoot: document.getElementById('appRoot'),
-        topBar: document.getElementById('topBar'),
-        detectBadge: document.getElementById('detectBadge'),
-        detectDot: document.getElementById('detectDot'),
-        detectText: document.getElementById('detectText'),
-        apiStatusText: document.getElementById('apiStatusText'),
-        jstClock: document.getElementById('jstClock'),
-        userLocLabel: document.getElementById('userLocLabel'),
-        btnSimEew: document.getElementById('btnSimEew'),
-        btnRefresh: document.getElementById('btnRefresh'),
-        btnMute: document.getElementById('btnMute'),
-        iconMute: document.getElementById('iconMute'),
-        btnHistory: document.getElementById('btnHistory'),
-        btnSettings: document.getElementById('btnSettings'),
-        eewBanner: document.getElementById('eewBanner'),
-        eewTag: document.getElementById('eewTag'),
-        eewRegion: document.getElementById('eewRegion'),
-        eewMetrics: document.getElementById('eewMetrics'),
-        eewArrival: document.getElementById('eewArrival'),
-        btnStopSim: document.getElementById('btnStopSim'),
-        eqInfoCard: document.getElementById('eqInfoCard'),
-        eqMaxScaleBadge: document.getElementById('eqMaxScaleBadge'),
-        eqEpicenter: document.getElementById('eqEpicenter'),
-        eqMag: document.getElementById('eqMag'),
-        eqDepth: document.getElementById('eqDepth'),
-        eqTsunami: document.getElementById('eqTsunami'),
-        eqTime: document.getElementById('eqTime'),
-        eqDist: document.getElementById('eqDist'),
-        historyDrawer: document.getElementById('historyDrawer'),
-        btnCloseHistory: document.getElementById('btnCloseHistory'),
-        filterMinScale: document.getElementById('filterMinScale'),
-        historyList: document.getElementById('historyList'),
-        settingsModal: document.getElementById('settingsModal'),
-        btnCloseSettings: document.getElementById('btnCloseSettings'),
-        setAlarmMinScale: document.getElementById('setAlarmMinScale'),
-        setVolume: document.getElementById('setVolume'),
-        btnTestAlarm: document.getElementById('btnTestAlarm'),
-        setTtsEnabled: document.getElementById('setTtsEnabled'),
-        btnRequestNotify: document.getElementById('btnRequestNotify'),
-        setTheme: document.getElementById('setTheme'),
-        setShowPSWave: document.getElementById('setShowPSWave'),
-        setPollInterval: document.getElementById('setPollInterval'),
-        setPresetCity: document.getElementById('setPresetCity'),
-        btnGeolocate: document.getElementById('btnGeolocate'),
-        toastContainer: document.getElementById('toastContainer')
-      };
+    // アプリケーション状態
+    const STORAGE_KEY = 'kmoni_waveform_widget_v1';
+    let state = {
+      stations: [],
+      fetchMode: 'auto', // 'auto' | 'live' | 'demo'
+      corsProxy: '',
+      gain: 1.2,
+      isLiveConnected: false,
+      activeQuakeEvent: null, // シミュレーション地震イベント
+    };
 
-      // --- Map Initialization (Leaflet + Keyless HTTPS ArcGIS MapServer) ---
-      const map = L.map('map', {
-        center: [36.5, 137.8],
-        zoom: 5,
-        minZoom: 4,
-        maxZoom: 12,
-        zoomControl: false
-      });
-      L.control.zoom({ position: 'topleft' }).addTo(map);
+    // ランタイム波形データ保持用 Map (stationId -> runtimeData)
+    const runtimeMap = new Map();
 
-      const darkTiles = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        { attribution: 'Tiles &copy; Esri', maxZoom: 16 }
-      );
-      const lightTiles = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        { attribution: 'Tiles &copy; Esri', maxZoom: 16 }
-      );
-
-      let activeTileLayer = null;
-      const quakeLayer = L.layerGroup().addTo(map);
-      const userLayer = L.layerGroup().addTo(map);
-      const waveLayer = L.layerGroup().addTo(map);
-
-      function applyTheme() {
-        const isLight = state.settings.theme === 'light';
-        if (activeTileLayer) map.removeLayer(activeTileLayer);
-        activeTileLayer = isLight ? lightTiles : darkTiles;
-        activeTileLayer.addTo(map);
-        document.body.classList.toggle('theme-light', isLight);
-      }
-
-      // --- Utilities ---
-      function haversineKm(lat1, lon1, lat2, lon2) {
-        const R = 6371;
-        const dLat = ((lat2 - lat1) * Math.PI) / 180;
-        const dLon = ((lon2 - lon1) * Math.PI) / 180;
-        const a =
-          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-          Math.cos((lat1 * Math.PI) / 180) *
-            Math.cos((lat2 * Math.PI) / 180) *
-            Math.sin(dLon / 2) *
-            Math.sin(dLon / 2);
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      }
-
-      function getScaleInfo(scale) {
-        if (SCALE_META[scale]) return SCALE_META[scale];
-        return { label: '不明', short: '-', bg: '#475569', fg: '#ffffff' };
-      }
-
-      function showToast(msg, tone) {
-        const colors =
-          tone === 'alert'
-            ? 'bg-red-900/95 border-red-500 text-red-100'
-            : tone === 'warn'
-            ? 'bg-amber-900/95 border-amber-500 text-amber-100'
-            : 'bg-slate-800/95 border-slate-600 text-slate-100';
-        const div = document.createElement('div');
-        div.className = `pointer-events-auto px-3.5 py-2 rounded-xl border text-xs font-medium shadow-lg backdrop-blur-md transition-opacity ${colors}`;
-        div.textContent = msg;
-        el.toastContainer.appendChild(div);
-        setTimeout(() => {
-          div.style.opacity = '0';
-          setTimeout(() => div.remove(), 300);
-        }, 3500);
-      }
-
-      // --- Audio & Speech (replaces alarm15.wav & chrome.tts) ---
-      let audioCtx = null;
-      function playAlarmTone() {
-        if (!state.settings.soundEnabled) return;
-        try {
-          const AudioContext = window.AudioContext || window.webkitAudioContext;
-          if (!AudioContext) return;
-          if (!audioCtx) audioCtx = new AudioContext();
-          if (audioCtx.state === 'suspended') audioCtx.resume();
-          const vol = Math.max(0.02, (state.settings.volume / 100) * 0.35);
-          const now = audioCtx.currentTime;
-          const freqs = [880, 1174.66, 880, 1174.66];
-          freqs.forEach((f, idx) => {
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(f, now + idx * 0.16);
-            gain.gain.setValueAtTime(vol, now + idx * 0.16);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.14);
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            osc.start(now + idx * 0.16);
-            osc.stop(now + idx * 0.16 + 0.15);
-          });
-        } catch (e) {}
-      }
-
-      function speakAlert(text) {
-        if (!state.settings.ttsEnabled) return;
-        try {
-          if (!('speechSynthesis' in window)) return;
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = 'ja-JP';
-          utter.rate = 1.05;
-          window.speechSynthesis.speak(utter);
-        } catch (e) {}
-      }
-
-      function sendBrowserNotification(title, body) {
-        try {
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification(title, { body });
+    // 初期化: LocalStorageから設定復元
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed.stations) && parsed.stations.length > 0) {
+            state.stations = parsed.stations;
           }
-        } catch (e) {}
-      }
-
-      // --- Data Fetching (P2P Quake API v2 HTTPS + Fallback) ---
-      let pollTimer = null;
-
-      async function fetchEarthquakeData(manual) {
-        try {
-          const res = await fetch('https://api.p2pquake.net/v2/history?codes=551&limit=20', {
-            cache: 'no-store'
-          });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const data = await res.json();
-          if (!Array.isArray(data) || data.length === 0) throw new Error('Empty payload');
-
-          state.quakes = data.filter((q) => q && q.earthquake && q.earthquake.hypocenter);
-          state.apiLive = true;
-          el.apiStatusText.textContent = 'P2P地震情報API v2 (HTTPS) 接続中';
-
-          const newest = state.quakes[0];
-          if (newest) {
-            if (state.lastSeenQuakeId && state.lastSeenQuakeId !== newest.id) {
-              const scale = newest.earthquake.maxScale || 0;
-              if (scale >= state.settings.alarmMinScale) {
-                const name = newest.earthquake.hypocenter.name || '不明';
-                const sLabel = getScaleInfo(scale).label;
-                playAlarmTone();
-                speakAlert(`地震情報。震源地は${name}、最大${sLabel}です。`);
-                sendBrowserNotification(`地震検知: ${name}`, `最大${sLabel} / M${newest.earthquake.hypocenter.magnitude}`);
-                showToast(`新規地震検知: ${name} (${sLabel})`, 'warn');
-              }
-            }
-            state.lastSeenQuakeId = newest.id;
-            if (!state.selectedQuakeId) {
-              state.selectedQuakeId = newest.id;
-            }
-          }
-        } catch (err) {
-          state.apiLive = false;
-          if (state.quakes.length === 0) {
-            state.quakes = FALLBACK_QUAKES;
-            state.selectedQuakeId = FALLBACK_QUAKES[0].id;
-          }
-          el.apiStatusText.textContent = 'オフライン/サンプル表示中 (API取得不可)';
-          if (manual) {
-            showToast('ライブAPIに接続できないためサンプルデータを表示しています', 'warn');
-          }
+          if (parsed.fetchMode) state.fetchMode = parsed.fetchMode;
+          if (typeof parsed.corsProxy === 'string') state.corsProxy = parsed.corsProxy;
+          if (typeof parsed.gain === 'number') state.gain = parsed.gain;
         }
-        renderAll();
+      } catch (e) {
+        console.warn('設定の読み込みに失敗しました:', e);
       }
 
-      function resetPolling() {
-        if (pollTimer) clearInterval(pollTimer);
-        pollTimer = setInterval(() => fetchEarthquakeData(false), state.settings.pollIntervalSec * 1000);
+      // デフォルト地点（初回起動時: 盛岡・東京・仙台）
+      if (state.stations.length === 0) {
+        ['morioka', 'tokyo', 'sendai'].forEach(id => {
+          const p = PRESET_STATIONS.find(item => item.id === id);
+          if (p) {
+            const xy = latLonToKmoniXY(p.lat, p.lon);
+            state.stations.push({
+              id: p.id + '_' + Math.random().toString(36).slice(2, 6),
+              name: p.name,
+              region: p.region,
+              x: xy.x,
+              y: xy.y
+            });
+          }
+        });
+        saveState();
       }
+    }
 
-      // --- Rendering ---
-      function renderUserMarker() {
-        userLayer.clearLayers();
-        const { lat, lon, name } = state.userLocation;
-        L.circleMarker([lat, lon], {
-          radius: 6,
-          color: '#38bdf8',
-          weight: 2,
-          fillColor: '#0284c7',
-          fillOpacity: 0.9
-        })
-          .bindTooltip(`現在地: ${name}`, { direction: 'top' })
-          .addTo(userLayer);
-        el.userLocLabel.textContent = `現在地: ${name}`;
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          stations: state.stations,
+          fetchMode: state.fetchMode,
+          corsProxy: state.corsProxy,
+          gain: state.gain
+        }));
+      } catch (e) {
+        console.warn('設定の保存に失敗しました:', e);
       }
+    }
 
-      function renderQuakesOnMap() {
-        quakeLayer.clearLayers();
-        state.quakes.forEach((q) => {
-          const hypo = q.earthquake.hypocenter;
-          if (hypo.latitude == null || hypo.longitude == null || hypo.latitude < 0) return;
-          const isSelected = q.id === state.selectedQuakeId;
-          const sInfo = getScaleInfo(q.earthquake.maxScale);
-          const marker = L.circleMarker([hypo.latitude, hypo.longitude], {
-            radius: isSelected ? 10 : 6,
-            color: isSelected ? '#ffffff' : sInfo.bg,
-            weight: isSelected ? 3 : 2,
-            fillColor: sInfo.bg,
-            fillOpacity: isSelected ? 0.95 : 0.7
-          });
-          marker.bindTooltip(`${hypo.name || '震源'} (${sInfo.label})`, { direction: 'top' });
-          marker.on('click', () => {
-            state.selectedQuakeId = q.id;
-            renderAll();
-          });
-          marker.addTo(quakeLayer);
+    /**
+     * 各観測点のランタイムデータ初期化・取得
+     */
+    function ensureRuntime(stationId) {
+      if (!runtimeMap.has(stationId)) {
+        const bufferLength = 240; // 横軸サンプル数
+        runtimeMap.set(stationId, {
+          targetGal: 0.04,
+          currentGal: 0.04,
+          peakGal: 0.04,
+          phase: Math.random() * Math.PI * 2,
+          samples: new Float32Array(bufferLength).fill(0),
+          canvas: null,
+          ctx: null
         });
       }
+      return runtimeMap.get(stationId);
+    }
 
-      function renderSelectedQuakeCard() {
-        const q = state.quakes.find((item) => item.id === state.selectedQuakeId) || state.quakes[0];
-        if (!q) return;
-        const eq = q.earthquake;
-        const hypo = eq.hypocenter;
-        const sInfo = getScaleInfo(eq.maxScale);
+    /**
+     * ============================================================================
+     * NIED 強震モニタ (Kmoni) リアルタイム画像取得 & ピクセル抽出エンジン
+     * ============================================================================
+     */
+    const decoderCanvas = document.getElementById('kmoni-decoder-canvas');
+    const decoderCtx = decoderCanvas.getContext('2d', { willReadFrequently: true });
 
-        el.eqEpicenter.textContent = hypo.name || '震源地不明';
-        el.eqMaxScaleBadge.textContent = sInfo.label;
-        el.eqMaxScaleBadge.style.backgroundColor = sInfo.bg;
-        el.eqMaxScaleBadge.style.color = sInfo.fg;
-        el.eqMag.textContent = hypo.magnitude != null && hypo.magnitude >= 0 ? `M${hypo.magnitude.toFixed(1)}` : 'M--';
-        el.eqDepth.textContent = hypo.depth != null && hypo.depth >= 0 ? `${hypo.depth} km` : '-- km';
-        el.eqTsunami.textContent = eq.domesticTsunami === 'None' || !eq.domesticTsunami ? 'なし' : '注意/警報';
-        el.eqTsunami.className =
-          eq.domesticTsunami === 'None' || !eq.domesticTsunami
-            ? 'text-xs font-bold text-emerald-400'
-            : 'text-xs font-bold text-rose-400';
-        el.eqTime.textContent = eq.time || q.time || '--';
+    // Kmoniサーバーの時刻フォーマット生成（2秒遅延でリクエスト）
+    function getKmoniTimestampStrings() {
+      const now = new Date(Date.now() - 2500); // 2.5秒前の最新確定画像を取得
+      // JST (+09:00) 補正
+      const jst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
+      const yyyy = jst.getFullYear();
+      const mm = String(jst.getMonth() + 1).padStart(2, '0');
+      const dd = String(jst.getDate()).padStart(2, '0');
+      const hh = String(jst.getHours()).padStart(2, '0');
+      const mi = String(jst.getMinutes()).padStart(2, '0');
+      const ss = String(jst.getSeconds()).padStart(2, '0');
+      return {
+        dateDir: `${yyyy}${mm}${dd}`,
+        dateTime: `${yyyy}${mm}${dd}${hh}${mi}${ss}`
+      };
+    }
 
-        if (hypo.latitude != null && hypo.longitude != null && hypo.latitude > 0) {
-          const dist = Math.round(
-            haversineKm(state.userLocation.lat, state.userLocation.lon, hypo.latitude, hypo.longitude)
-          );
-          el.eqDist.textContent = `震央距離: ${dist} km`;
+    async function fetchKmoniFrame() {
+      if (state.fetchMode === 'demo') {
+        updateConnectionBadge(false, 'シミュレーションモード稼働中');
+        return;
+      }
+
+      const { dateDir, dateTime } = getKmoniTimestampStrings();
+      // 地表リアルタイム最大加速度(acmap_s)画像エンドポイント
+      const rawUrl = `http://www.kmoni.bosai.go.jp/data/map_img/RealTimeImg/acmap_s/${dateDir}/${dateTime}.acmap_s.gif`;
+      const targetUrl = state.corsProxy
+        ? `${state.corsProxy}${encodeURIComponent(rawUrl)}`
+        : rawUrl;
+
+      try {
+        await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = 'Anonymous';
+          const timer = setTimeout(() => reject(new Error('Timeout')), 2500);
+
+          img.onload = () => {
+            clearTimeout(timer);
+            try {
+              decoderCtx.clearRect(0, 0, 352, 400);
+              decoderCtx.drawImage(img, 0, 0, 352, 400);
+
+              // 各登録地点の周辺3x3ピクセルから最も強い観測点色をサンプリング
+              state.stations.forEach(st => {
+                const rt = ensureRuntime(st.id);
+                let detectedGal = null;
+
+                for (let dy = -2; dy <= 2; dy++) {
+                  for (let dx = -2; dx <= 2; dx++) {
+                    const px = Math.max(0, Math.min(351, st.x + dx));
+                    const py = Math.max(0, Math.min(399, st.y + dy));
+                    const pixel = decoderCtx.getImageData(px, py, 1, 1).data;
+                    const g = rgbToGal(pixel[0], pixel[1], pixel[2], pixel[3]);
+                    if (g !== null && (detectedGal === null || g > detectedGal)) {
+                      detectedGal = g;
+                    }
+                  }
+                }
+
+                if (detectedGal !== null) {
+                  rt.targetGal = detectedGal;
+                }
+              });
+
+              state.isLiveConnected = true;
+              updateConnectionBadge(true, `KMONI リアルタイム受信中 (${dateTime.slice(8, 10)}:${dateTime.slice(10, 12)}:${dateTime.slice(12, 14)})`);
+              resolve();
+            } catch (secErr) {
+              // Tainted canvas (CORSブロック)
+              reject(secErr);
+            }
+          };
+
+          img.onerror = () => {
+            clearTimeout(timer);
+            reject(new Error('Network/CORS Blocked'));
+          };
+
+          img.src = targetUrl;
+        });
+      } catch (err) {
+        state.isLiveConnected = false;
+        if (state.fetchMode === 'auto') {
+          updateConnectionBadge(false, 'CORS制限のためデモ波形で自動稼働中');
         } else {
-          el.eqDist.textContent = '震央距離: -- km';
+          updateConnectionBadge(false, 'Kmoni接続エラー（CORSプロキシを確認してください）');
         }
       }
+    }
 
-      function renderHistoryList() {
-        const filtered = state.quakes.filter((q) => (q.earthquake.maxScale || 0) >= state.filterMinScale);
-        el.historyList.innerHTML = '';
-        if (filtered.length === 0) {
-          const empty = document.createElement('div');
-          empty.className = 'text-xs text-slate-400 text-center py-6';
-          empty.textContent = '条件に一致する地震履歴がありません。';
-          el.historyList.appendChild(empty);
-          return;
-        }
-        filtered.forEach((q) => {
-          const eq = q.earthquake;
-          const hypo = eq.hypocenter;
-          const sInfo = getScaleInfo(eq.maxScale);
-          const isSelected = q.id === state.selectedQuakeId;
-          const btn = document.createElement('button');
-          btn.className = `w-full text-left p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
-            isSelected
-              ? 'bg-slate-800 border-sky-500/70'
-              : 'bg-slate-950/60 border-slate-800 hover:bg-slate-800/60'
-          }`;
-          btn.innerHTML = `
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-slate-100 truncate">${hypo.name || '震源地不明'}</div>
-              <div class="text-[11px] text-slate-400 mt-0.5">${eq.time || q.time || ''} · M${
-                hypo.magnitude != null && hypo.magnitude >= 0 ? hypo.magnitude.toFixed(1) : '--'
-              }</div>
-            </div>
-            <span class="px-2 py-1 rounded-lg text-xs font-bold shrink-0" style="background:${sInfo.bg};color:${sInfo.fg}">${sInfo.short}</span>
-          `;
-          btn.addEventListener('click', () => {
-            state.selectedQuakeId = q.id;
-            if (hypo.latitude > 0 && hypo.longitude > 0) {
-              map.flyTo([hypo.latitude, hypo.longitude], 6, { duration: 0.6 });
-            }
-            renderAll();
-          });
-          el.historyList.appendChild(btn);
-        });
+    function updateConnectionBadge(isLive, message) {
+      const dot = document.getElementById('status-dot');
+      const badge = document.getElementById('mode-badge');
+      const msgEl = document.getElementById('status-message');
+
+      if (isLive) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse-fast';
+        badge.textContent = 'LIVE';
+        badge.className = 'text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]';
+        badge.textContent = 'SIM';
+        badge.className = 'text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
       }
+      if (!state.activeQuakeEvent) {
+        msgEl.textContent = message;
+      }
+    }
 
-      // --- EEW & P/S Wave Simulation ---
-      let waveInterval = null;
-
-      function startEewSimulation() {
-        const sim = {
-          regionName: '茨城県南部 (テスト)',
-          lat: 36.05,
-          lon: 139.95,
-          depthKm: 40,
-          magnitude: 5.8,
-          maxScale: 50,
-          originTimeMs: Date.now(),
-          isTest: true
+    /**
+     * ============================================================================
+     * テスト地震シミュレータ（P波・S波・距離減衰・伝播遅延エンベロープ）
+     * ============================================================================
+     */
+    function triggerSimulatedQuake(maxGal = 85) {
+      // 登録地点の最初の地点を震源近傍とし、他の地点へS波伝播遅延を設定
+      const epicenter = state.stations[0] || { x: 260, y: 180 };
+      const stationDelays = {};
+      state.stations.forEach((st, idx) => {
+        const dist = Math.hypot(st.x - epicenter.x, st.y - epicenter.y);
+        stationDelays[st.id] = {
+          delaySec: idx === 0 ? 0 : Math.min(4.5, dist * 0.035),
+          attenuation: idx === 0 ? 1.0 : Math.max(0.18, 1.0 / (1.0 + dist * 0.018))
         };
-        state.eew = sim;
-        el.eewBanner.classList.remove('hidden');
-        el.eewTag.textContent = '緊急地震速報 (テスト)';
-        el.eewRegion.textContent = sim.regionName;
-        el.eewMetrics.textContent = `M${sim.magnitude.toFixed(1)} / 深さ ${sim.depthKm}km / 予想最大震度5強`;
-        el.detectBadge.className =
-          'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/20 text-red-300 border border-red-500/50 shrink-0';
-        el.detectDot.className = 'w-1.5 h-1.5 rounded-full bg-red-400 animate-ping';
-        el.detectText.textContent = 'EEWテスト中';
+      });
 
-        playAlarmTone();
-        speakAlert('緊急地震速報テスト。茨城県南部で地震発生。強い揺れに警戒してください。');
-        map.flyTo([sim.lat, sim.lon], 6, { duration: 0.6 });
+      state.activeQuakeEvent = {
+        startTime: performance.now(),
+        durationMs: 14000,
+        maxGal,
+        stationDelays
+      };
 
-        if (waveInterval) clearInterval(waveInterval);
-        waveInterval = setInterval(updateWaveCircles, 100);
-        updateWaveCircles();
+      const info = getIntensityInfo(maxGal);
+      document.getElementById('status-message').textContent =
+        `⚡ テスト地震発生（最大想定 ${maxGal.toFixed(0)} gal / 震度${info.label}相当）`;
+    }
+
+    /**
+     * ============================================================================
+     * Gal -> 疑似地震波形 (-^-) 生成 & 60fps Canvas レンダリング
+     * ============================================================================
+     */
+    function updateSimulationAndWaveforms(nowMs) {
+      // 1. シミュレーションモード時のターゲットGal計算
+      if (!state.isLiveConnected || state.fetchMode === 'demo') {
+        state.stations.forEach((st, idx) => {
+          const rt = ensureRuntime(st.id);
+          // 常時微動ベースライン (0.02 〜 0.08 gal)
+          let baseGal = 0.03 + Math.abs(Math.sin(nowMs * 0.0013 + idx)) * 0.04;
+
+          if (state.activeQuakeEvent) {
+            const ev = state.activeQuakeEvent;
+            const dInfo = ev.stationDelays[st.id] || { delaySec: 0, attenuation: 0.5 };
+            const elapsedSec = (nowMs - ev.startTime) / 1000 - dInfo.delaySec;
+
+            if (elapsedSec > 0 && elapsedSec < 12.0) {
+              const peakForStation = ev.maxGal * dInfo.attenuation;
+              // P波フェーズ (0 ~ 2.2秒: 小刻みな初期微動) + S波フェーズ (2.2秒以降: 主要動と指数減衰)
+              let envelope = 0;
+              if (elapsedSec < 2.2) {
+                envelope = 0.18 * Math.sin((elapsedSec / 2.2) * Math.PI * 0.5);
+              } else {
+                const sTime = elapsedSec - 2.2;
+                const attack = Math.min(1.0, sTime / 0.6);
+                const decay = Math.exp(-sTime * 0.36);
+                envelope = attack * decay;
+              }
+              baseGal += peakForStation * envelope;
+            }
+          }
+          rt.targetGal = baseGal;
+        });
+
+        // イベント終了判定
+        if (state.activeQuakeEvent && (nowMs - state.activeQuakeEvent.startTime) > state.activeQuakeEvent.durationMs) {
+          state.activeQuakeEvent = null;
+          document.getElementById('status-message').textContent = 'シミュレーション待機中（微動ノイズ監視）';
+        }
       }
 
-      function stopEewSimulation() {
-        state.eew = null;
-        if (waveInterval) {
-          clearInterval(waveInterval);
-          waveInterval = null;
+      // 2. 各観測点のGal平滑化・疑似波形スパイク(-^-)サンプル生成・描画
+      state.stations.forEach(st => {
+        const rt = ensureRuntime(st.id);
+
+        // ターゲットGalへスムーズ追従
+        rt.currentGal += (rt.targetGal - rt.currentGal) * 0.18;
+        if (rt.currentGal > rt.peakGal) {
+          rt.peakGal = rt.currentGal;
         }
-        waveLayer.clearLayers();
-        el.eewBanner.classList.add('hidden');
-        el.detectBadge.className =
-          'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0';
-        el.detectDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
-        el.detectText.textContent = '監視中';
+
+        // 疑似地震波形 (-^-) の生成アルゴリズム:
+        // 高周波搬送波 + 2次倍音 + 突発スパイク変調により「-^-」の鋭い上下振れを作る
+        const freq = 0.42 + Math.min(0.45, Math.log10(rt.currentGal + 1) * 0.15);
+        rt.phase += freq;
+
+        // 対数＋平方根ハイブリッドスケールで微動から大振幅まで視認性を確保
+        const visualAmp = Math.min(1.0, (Math.sqrt(rt.currentGal) / 16.0) * state.gain);
+        const carrier = Math.sin(rt.phase) * 0.65 + Math.sin(rt.phase * 2.37 + 0.8) * 0.35;
+        // 鋭いピーク（-^-形状）を強調する非線形シェーピング
+        const sharpSpike = Math.sign(carrier) * Math.pow(Math.abs(carrier), 0.72);
+        const jitter = (Math.random() - 0.5) * 0.25;
+
+        // 微動時でもわずかに脈打つベースライン(-^-)を維持
+        const minTrace = 0.045;
+        const sampleVal = (minTrace + visualAmp * 0.92) * (sharpSpike + jitter);
+
+        // リングバッファ更新（左へスクロール、右端に最新値）
+        rt.samples.copyWithin(0, 1);
+        rt.samples[rt.samples.length - 1] = Math.max(-1, Math.min(1, sampleVal));
+
+        // UI数値・Canvas描画更新
+        renderStationCard(st, rt);
+      });
+    }
+
+    /**
+     * 個別観測点カードとCanvas波形の描画
+     */
+    function renderStationCard(st, rt) {
+      const galEl = document.getElementById(`gal-${st.id}`);
+      const peakEl = document.getElementById(`peak-${st.id}`);
+      const badgeEl = document.getElementById(`shindo-${st.id}`);
+      const canvas = document.getElementById(`canvas-${st.id}`);
+
+      if (!galEl || !canvas) return;
+
+      const info = getIntensityInfo(rt.currentGal);
+      const peakInfo = getIntensityInfo(rt.peakGal);
+
+      // 数値表示更新
+      galEl.textContent = rt.currentGal >= 100
+        ? rt.currentGal.toFixed(0)
+        : rt.currentGal >= 10
+          ? rt.currentGal.toFixed(1)
+          : rt.currentGal.toFixed(2);
+      galEl.style.color = info.color;
+
+      peakEl.textContent = `MAX ${rt.peakGal >= 10 ? rt.peakGal.toFixed(1) : rt.peakGal.toFixed(2)}`;
+      peakEl.style.color = rt.peakGal >= 8.0 ? peakInfo.color : '#64748b';
+
+      badgeEl.textContent = info.label;
+      badgeEl.style.color = info.color;
+      badgeEl.style.backgroundColor = info.bg;
+      badgeEl.style.borderColor = info.border;
+
+      // Retina対応キャンバスリサイズ
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const targetW = Math.floor(rect.width * dpr);
+        const targetH = Math.floor(rect.height * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
       }
 
-      function updateWaveCircles() {
-        waveLayer.clearLayers();
-        if (!state.eew) return;
-        const elapsedSec = (Date.now() - state.eew.originTimeMs) / 1000;
-        const pSpeedKm = 6.0;
-        const sSpeedKm = 3.5;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const midY = h / 2;
 
-        const pHypoDist = pSpeedKm * elapsedSec;
-        const sHypoDist = sSpeedKm * elapsedSec;
-        const depth = state.eew.depthKm;
+      ctx.clearRect(0, 0, w, h);
 
-        const pSurfaceKm = pHypoDist > depth ? Math.sqrt(pHypoDist * pHypoDist - depth * depth) : 0;
-        const sSurfaceKm = sHypoDist > depth ? Math.sqrt(sHypoDist * sHypoDist - depth * depth) : 0;
+      // 1. 背景グリッド＆基線（-^- の基準線）
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+      ctx.lineWidth = 1 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(w, midY);
+      ctx.stroke();
 
-        // Epicenter X marker
-        L.circleMarker([state.eew.lat, state.eew.lon], {
-          radius: 7,
-          color: '#ffffff',
-          weight: 2,
-          fillColor: '#ef4444',
-          fillOpacity: 1
-        }).addTo(waveLayer);
+      // 2. 疑似地震波形 (-^-) トレース描画
+      const samples = rt.samples;
+      const len = samples.length;
+      const stepX = w / (len - 1);
 
-        if (state.settings.showPSWave) {
-          if (pSurfaceKm > 0) {
-            L.circle([state.eew.lat, state.eew.lon], {
-              radius: pSurfaceKm * 1000,
-              color: '#38bdf8',
-              weight: 2,
-              fillOpacity: 0.04
-            }).addTo(waveLayer);
-          }
-          if (sSurfaceKm > 0) {
-            L.circle([state.eew.lat, state.eew.lon], {
-              radius: sSurfaceKm * 1000,
-              color: '#f43f5e',
-              weight: 2.5,
-              fillColor: '#f43f5e',
-              fillOpacity: 0.08
-            }).addTo(waveLayer);
-          }
-        }
+      // グロー効果（揺れが大きい時に発光）
+      if (rt.currentGal >= 2.5) {
+        ctx.shadowColor = info.color;
+        ctx.shadowBlur = 8 * dpr;
+      } else {
+        ctx.shadowBlur = 0;
+      }
 
-        const epiDistKm = haversineKm(state.userLocation.lat, state.userLocation.lon, state.eew.lat, state.eew.lon);
-        const hypoDistToUser = Math.sqrt(epiDistKm * epiDistKm + depth * depth);
-        const sArrivalSec = Math.ceil(hypoDistToUser / sSpeedKm - elapsedSec);
-        if (sArrivalSec > 0) {
-          el.eewArrival.textContent = `${state.userLocation.name}へのS波到達予測: あと ${sArrivalSec} 秒 (距離 ${Math.round(epiDistKm)} km)`;
+      ctx.strokeStyle = info.color;
+      ctx.lineWidth = 1.65 * dpr;
+      ctx.lineJoin = 'miter';
+      ctx.miterLimit = 4;
+
+      ctx.beginPath();
+      for (let i = 0; i < len; i++) {
+        const x = i * stepX;
+        const y = midY - samples[i] * (midY * 0.86);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 3. 右端ペン先ドット（リアルタイムプロッタ演出）
+      const lastY = midY - samples[len - 1] * (midY * 0.86);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(w - 2 * dpr, lastY, 2.2 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    /**
+     * ============================================================================
+     * UI DOM構築 & 地点管理ロジック
+     * ============================================================================
+     */
+    function rebuildStationListUI() {
+      const container = document.getElementById('station-list');
+      const manageContainer = document.getElementById('manage-station-list');
+      const countLabel = document.getElementById('station-count-label');
+
+      container.innerHTML = '';
+      manageContainer.innerHTML = '';
+      countLabel.textContent = `${state.stations.length}地点`;
+
+      if (state.stations.length === 0) {
+        container.innerHTML = `
+          <div class="p-4 text-center text-xs text-slate-400">
+            観測点が登録されていません。<br>右上の「地点/設定」から地点を追加してください。
+          </div>`;
+        return;
+      }
+
+      state.stations.forEach((st, index) => {
+        ensureRuntime(st.id);
+
+        // メイン波形カード（コンパクト1行レイアウト）
+        const card = document.createElement('div');
+        card.className = 'px-3 py-2 flex items-center gap-2.5 hover:bg-slate-900/40 transition';
+        card.innerHTML = `
+          <!-- 左: 推定震度バッジ -->
+          <div class="flex flex-col items-center justify-center shrink-0 w-9">
+            <span class="text-[8px] font-mono text-slate-500 leading-none mb-0.5">震度</span>
+            <div id="shindo-${st.id}"
+              class="w-8 h-7 rounded-md border flex items-center justify-center font-mono font-bold text-xs transition-colors duration-150"
+              style="color:#38bdf8; background:rgba(56,189,248,0.16); border-color:rgba(56,189,248,0.45);">
+              0
+            </div>
+          </div>
+
+          <!-- 中央: 地点名 + 疑似地震波形Canvas (-^-) -->
+          <div class="flex-1 min-w-0">
+            <div class="flex items-baseline justify-between gap-1 mb-0.5">
+              <div class="flex items-baseline gap-1.5 truncate">
+                <span class="text-xs font-bold text-slate-100 truncate">${escapeHtml(st.name)}</span>
+                <span class="text-[10px] text-slate-500 truncate">${escapeHtml(st.region || `XY:${st.x},${st.y}`)}</span>
+              </div>
+              <span id="peak-${st.id}" class="text-[9px] font-mono text-slate-500 shrink-0">MAX 0.04</span>
+            </div>
+            <div class="h-8 w-full bg-slate-950/90 rounded border border-slate-800/90 overflow-hidden relative">
+              <canvas id="canvas-${st.id}" class="waveform-canvas"></canvas>
+            </div>
+          </div>
+
+          <!-- 右: リアルタイム Gal 数値 -->
+          <div class="w-16 text-right shrink-0">
+            <div id="gal-${st.id}" class="font-mono font-bold text-base leading-none text-sky-400 tabular-nums">
+              0.04
+            </div>
+            <div class="text-[10px] font-mono text-slate-500 mt-1">gal</div>
+          </div>
+        `;
+        container.appendChild(card);
+
+        // 管理ドロワー内の地点アイテム
+        const manageItem = document.createElement('div');
+        manageItem.className = 'flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-lg px-2 py-1 text-[11px]';
+        manageItem.innerHTML = `
+          <div class="truncate pr-2">
+            <span class="font-medium text-slate-200">${escapeHtml(st.name)}</span>
+            <span class="text-[10px] font-mono text-slate-500 ml-1">(${st.x}, ${st.y})</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button data-action="up" data-idx="${index}" class="p-1 hover:bg-slate-800 rounded text-slate-400 hover:text-slate-200 ${index === 0 ? 'opacity-30 pointer-events-none' : ''}" title="上へ">▲</button>
+            <button data-action="down" data-idx="${index}" class="p-1 hover:bg-slate-800 rounded text-slate-400 hover:text-slate-200 ${index === state.stations.length - 1 ? 'opacity-30 pointer-events-none' : ''}" title="下へ">▼</button>
+            <button data-action="del" data-idx="${index}" class="p-1 hover:bg-rose-500/20 rounded text-rose-400 hover:text-rose-300" title="削除">✕</button>
+          </div>
+        `;
+        manageContainer.appendChild(manageItem);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // UIイベントバインド
+    function bindEvents() {
+      // プリセット選択肢の構築
+      const presetSelect = document.getElementById('preset-select');
+      PRESET_STATIONS.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.name}（${p.region}）`;
+        presetSelect.appendChild(opt);
+      });
+
+      // 設定ドロワー開閉
+      const drawer = document.getElementById('settings-drawer');
+      document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
+        drawer.classList.toggle('hidden');
+      });
+
+      // タブ切替
+      const tabStations = document.getElementById('tab-stations');
+      const tabSystem = document.getElementById('tab-system');
+      const panelStations = document.getElementById('panel-stations');
+      const panelSystem = document.getElementById('panel-system');
+
+      tabStations.addEventListener('click', () => {
+        tabStations.className = 'py-1.5 rounded-md font-medium bg-slate-800 text-sky-300 shadow-sm transition';
+        tabSystem.className = 'py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition';
+        panelStations.classList.remove('hidden');
+        panelSystem.classList.add('hidden');
+      });
+
+      tabSystem.addEventListener('click', () => {
+        tabSystem.className = 'py-1.5 rounded-md font-medium bg-slate-800 text-sky-300 shadow-sm transition';
+        tabStations.className = 'py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition';
+        panelSystem.classList.remove('hidden');
+        panelStations.classList.add('hidden');
+      });
+
+      // プリセット地点追加
+      document.getElementById('btn-add-preset').addEventListener('click', () => {
+        const p = PRESET_STATIONS.find(item => item.id === presetSelect.value);
+        if (!p) return;
+        const xy = latLonToKmoniXY(p.lat, p.lon);
+        state.stations.push({
+          id: p.id + '_' + Math.random().toString(36).slice(2, 6),
+          name: p.name,
+          region: p.region,
+          x: xy.x,
+          y: xy.y
+        });
+        saveState();
+        rebuildStationListUI();
+      });
+
+      // カスタム地点座標タイプ切替
+      const coordType = document.getElementById('custom-coord-type');
+      const val1 = document.getElementById('custom-val1');
+      const val2 = document.getElementById('custom-val2');
+      coordType.addEventListener('change', () => {
+        if (coordType.value === 'latlon') {
+          val1.placeholder = '緯度 (35.68)';
+          val2.placeholder = '経度 (139.76)';
         } else {
-          el.eewArrival.textContent = `${state.userLocation.name}: S波到達済み (${Math.abs(sArrivalSec)} 秒経過)`;
+          val1.placeholder = 'X (0~351)';
+          val2.placeholder = 'Y (0~399)';
+        }
+      });
+
+      // カスタム地点登録
+      document.getElementById('btn-add-custom').addEventListener('click', () => {
+        const nameInput = document.getElementById('custom-name');
+        const name = nameInput.value.trim();
+        const v1 = parseFloat(val1.value);
+        const v2 = parseFloat(val2.value);
+        if (!name || isNaN(v1) || isNaN(v2)) return;
+
+        let x = 0, y = 0, region = '';
+        if (coordType.value === 'latlon') {
+          const xy = latLonToKmoniXY(v1, v2);
+          x = xy.x;
+          y = xy.y;
+          region = `${v1.toFixed(2)}°N`;
+        } else {
+          x = Math.max(0, Math.min(351, Math.round(v1)));
+          y = Math.max(0, Math.min(399, Math.round(v2)));
+          region = `XY:${x},${y}`;
         }
 
-        if (elapsedSec > 90) {
-          stopEewSimulation();
+        state.stations.push({
+          id: 'cust_' + Math.random().toString(36).slice(2, 7),
+          name,
+          region,
+          x,
+          y
+        });
+        nameInput.value = '';
+        val1.value = '';
+        val2.value = '';
+        saveState();
+        rebuildStationListUI();
+      });
+
+      // 地点リストの並び替え・削除
+      document.getElementById('manage-station-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const idx = parseInt(btn.dataset.idx, 10);
+
+        if (action === 'del') {
+          const removed = state.stations.splice(idx, 1)[0];
+          if (removed) runtimeMap.delete(removed.id);
+        } else if (action === 'up' && idx > 0) {
+          [state.stations[idx - 1], state.stations[idx]] = [state.stations[idx], state.stations[idx - 1]];
+        } else if (action === 'down' && idx < state.stations.length - 1) {
+          [state.stations[idx + 1], state.stations[idx]] = [state.stations[idx], state.stations[idx + 1]];
         }
-      }
-
-      function renderAll() {
-        renderUserMarker();
-        renderQuakesOnMap();
-        renderSelectedQuakeCard();
-        renderHistoryList();
-        el.iconMute.setAttribute('data-lucide', state.settings.soundEnabled ? 'volume-2' : 'volume-x');
-        if (window.lucide) window.lucide.createIcons();
-      }
-
-      // --- Clock ---
-      function updateClock() {
-        const now = new Date();
-        const jst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
-        const pad = (n) => String(n).padStart(2, '0');
-        el.jstClock.textContent = `${pad(jst.getHours())}:${pad(jst.getMinutes())}:${pad(jst.getSeconds())} JST`;
-      }
-      setInterval(updateClock, 1000);
-      updateClock();
-
-      // --- Event Listeners ---
-      el.btnRefresh.addEventListener('click', () => {
-        showToast('最新データを取得中...', 'info');
-        fetchEarthquakeData(true);
+        saveState();
+        rebuildStationListUI();
       });
 
-      el.btnMute.addEventListener('click', () => {
-        state.settings.soundEnabled = !state.settings.soundEnabled;
-        saveSettings();
-        renderAll();
-        showToast(state.settings.soundEnabled ? 'アラーム音声: オン' : 'アラーム音声: ミュート', 'info');
+      // テスト揺れボタン
+      document.getElementById('btn-test-quake').addEventListener('click', () => {
+        triggerSimulatedQuake(95);
       });
 
-      el.btnSimEew.addEventListener('click', startEewSimulation);
-      el.btnStopSim.addEventListener('click', stopEewSimulation);
-
-      el.btnHistory.addEventListener('click', () => {
-        state.historyOpen = !state.historyOpen;
-        el.historyDrawer.classList.toggle('hidden', !state.historyOpen);
-        setTimeout(() => map.invalidateSize(), 150);
-      });
-
-      el.btnCloseHistory.addEventListener('click', () => {
-        state.historyOpen = false;
-        el.historyDrawer.classList.add('hidden');
-        setTimeout(() => map.invalidateSize(), 150);
-      });
-
-      el.filterMinScale.addEventListener('change', (e) => {
-        state.filterMinScale = Number(e.target.value) || 0;
-        renderHistoryList();
-      });
-
-      el.btnSettings.addEventListener('click', () => {
-        el.setAlarmMinScale.value = String(state.settings.alarmMinScale);
-        el.setVolume.value = String(state.settings.volume);
-        el.setTtsEnabled.checked = !!state.settings.ttsEnabled;
-        el.setTheme.value = state.settings.theme;
-        el.setShowPSWave.checked = !!state.settings.showPSWave;
-        el.setPollInterval.value = String(state.settings.pollIntervalSec);
-        el.setPresetCity.value = state.settings.cityKey || 'tokyo';
-        el.settingsModal.classList.remove('hidden');
-      });
-
-      el.btnCloseSettings.addEventListener('click', () => {
-        el.settingsModal.classList.add('hidden');
-      });
-
-      document.querySelectorAll('.tab-btn').forEach((btn) => {
+      // 規模指定シミュレーションボタン
+      document.querySelectorAll('.sim-preset-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          const target = btn.getAttribute('data-tab');
-          document.querySelectorAll('.tab-btn').forEach((b) => {
-            const active = b.getAttribute('data-tab') === target;
-            b.className = `tab-btn flex-1 py-2.5 px-2 text-center border-b-2 cursor-pointer ${
-              active ? 'border-sky-400 text-sky-400' : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`;
-          });
-          document.querySelectorAll('.tab-panel').forEach((panel) => {
-            panel.classList.toggle('hidden', panel.id !== `tab-${target}`);
-          });
+          const gal = parseFloat(btn.dataset.simGal) || 65;
+          triggerSimulatedQuake(gal);
         });
       });
 
-      el.setAlarmMinScale.addEventListener('change', (e) => {
-        state.settings.alarmMinScale = Number(e.target.value);
-        saveSettings();
+      // PEAKリセットボタン
+      document.getElementById('btn-reset-peak').addEventListener('click', () => {
+        runtimeMap.forEach(rt => {
+          rt.peakGal = rt.currentGal;
+        });
       });
 
-      el.setVolume.addEventListener('input', (e) => {
-        state.settings.volume = Number(e.target.value);
-        saveSettings();
+      // 取得モード & プロキシ設定
+      const fetchModeSelect = document.getElementById('fetch-mode-select');
+      const corsProxyInput = document.getElementById('cors-proxy-input');
+      fetchModeSelect.value = state.fetchMode;
+      corsProxyInput.value = state.corsProxy;
+
+      fetchModeSelect.addEventListener('change', () => {
+        state.fetchMode = fetchModeSelect.value;
+        saveState();
+        fetchKmoniFrame();
       });
 
-      el.btnTestAlarm.addEventListener('click', () => {
-        playAlarmTone();
-        speakAlert('アラーム音声のテストです。');
+      corsProxyInput.addEventListener('input', () => {
+        state.corsProxy = corsProxyInput.value.trim();
+        saveState();
       });
 
-      el.setTtsEnabled.addEventListener('change', (e) => {
-        state.settings.ttsEnabled = e.target.checked;
-        saveSettings();
+      // 波形ゲインスライダー
+      const gainSlider = document.getElementById('gain-slider');
+      const gainValue = document.getElementById('gain-value');
+      gainSlider.value = state.gain;
+      gainValue.textContent = `${state.gain.toFixed(1)}x`;
+
+      gainSlider.addEventListener('input', () => {
+        state.gain = parseFloat(gainSlider.value);
+        gainValue.textContent = `${state.gain.toFixed(1)}x`;
+        saveState();
       });
+    }
 
-      el.btnRequestNotify.addEventListener('click', async () => {
-        if (!('Notification' in window)) {
-          showToast('このブラウザはデスクトップ通知に対応していません', 'warn');
-          return;
-        }
-        try {
-          const perm = await Notification.requestPermission();
-          showToast(perm === 'granted' ? 'デスクトップ通知が許可されました' : '通知が許可されませんでした', 'info');
-        } catch (e) {
-          showToast('通知許可のリクエストに失敗しました', 'warn');
-        }
-      });
+    // 時計表示更新
+    function updateClock() {
+      const now = new Date();
+      const jst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
+      const yyyy = jst.getFullYear();
+      const mm = String(jst.getMonth() + 1).padStart(2, '0');
+      const dd = String(jst.getDate()).padStart(2, '0');
+      const hh = String(jst.getHours()).padStart(2, '0');
+      const mi = String(jst.getMinutes()).padStart(2, '0');
+      const ss = String(jst.getSeconds()).padStart(2, '0');
+      document.getElementById('clock-display').textContent = `${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss} JST`;
+    }
 
-      el.setTheme.addEventListener('change', (e) => {
-        state.settings.theme = e.target.value;
-        saveSettings();
-        applyTheme();
-      });
+    // メインアニメーションループ (60fps)
+    function startLoops() {
+      function frame(now) {
+        updateSimulationAndWaveforms(now);
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
 
-      el.setShowPSWave.addEventListener('change', (e) => {
-        state.settings.showPSWave = e.target.checked;
-        saveSettings();
-        if (state.eew) updateWaveCircles();
-      });
+      // 1秒ごとに時計更新 & Kmoniデータポーリング
+      updateClock();
+      fetchKmoniFrame();
+      setInterval(() => {
+        updateClock();
+        fetchKmoniFrame();
+      }, 1000);
+    }
 
-      el.setPollInterval.addEventListener('change', (e) => {
-        state.settings.pollIntervalSec = Number(e.target.value);
-        saveSettings();
-        resetPolling();
-      });
-
-      el.setPresetCity.addEventListener('change', (e) => {
-        const key = e.target.value;
-        if (CITIES[key]) {
-          state.settings.cityKey = key;
-          state.userLocation = Object.assign({}, CITIES[key]);
-          saveSettings();
-          renderAll();
-        }
-      });
-
-      el.btnGeolocate.addEventListener('click', () => {
-        if (!navigator.geolocation) {
-          showToast('位置情報APIが利用できません', 'warn');
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            state.userLocation = {
-              name: 'GPS現在地',
-              lat: pos.coords.latitude,
-              lon: pos.coords.longitude
-            };
-            renderAll();
-            showToast('現在地を更新しました', 'info');
-          },
-          () => {
-            showToast('現在地の取得が許可されませんでした', 'warn');
-          }
-        );
-      });
-
-      window.addEventListener('resize', () => map.invalidateSize());
-
-      // --- Boot ---
-      applyTheme();
-      renderAll();
-      fetchEarthquakeData(false);
-      resetPolling();
-    })();
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      bindEvents();
+      rebuildStationListUI();
+      startLoops();
+    });
   </script>
 </body>
 </html>
