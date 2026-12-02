@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KMONI 疑似地震波形モニタ (GAS対応版 + 取得ログ強化)</title>
+  <title>KMONI 疑似地震波形モニタ (K-NET CSV統合・3x3px対応)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -76,7 +76,7 @@
 </head>
 <body class="preview-bg">
 
-  <div id="widget-root" class="w-full max-w-[400px] glass-widget rounded-xl overflow-hidden transition-all duration-200">
+  <div id="widget-root" class="w-full max-w-[410px] glass-widget rounded-xl overflow-hidden transition-all duration-200">
     
     <!-- ヘッダーバー -->
     <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-1.5">
@@ -145,7 +145,7 @@
     </div>
 
     <!-- 観測点波形リスト -->
-    <div id="station-list" class="divide-y divide-slate-800/80 max-h-[420px] overflow-y-auto"></div>
+    <div id="station-list" class="divide-y divide-slate-800/80 max-h-[380px] overflow-y-auto"></div>
 
     <!-- gal取得・通信診断ログパネル -->
     <div id="log-panel" class="border-t border-slate-700/80 bg-slate-950/95">
@@ -171,7 +171,7 @@
         最新GAL取得: まだGASから取得していません
       </div>
 
-      <div id="log-entries" class="max-h-44 overflow-y-auto px-2.5 py-1.5 space-y-1 font-mono text-[10px] leading-snug selectable-log">
+      <div id="log-entries" class="max-h-40 overflow-y-auto px-2.5 py-1.5 space-y-1 font-mono text-[10px] leading-snug selectable-log">
         <div class="text-slate-500 py-1">ログ待機中... GAS URLを設定するか「今すぐGAS接続テスト」を押してください。</div>
       </div>
     </div>
@@ -184,7 +184,7 @@
           GAS接続
         </button>
         <button id="tab-stations" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
-          地点登録
+          地点検索・登録
         </button>
         <button id="tab-sim" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
           波形・テスト
@@ -248,46 +248,85 @@
         </div>
       </div>
 
-      <!-- タブ2: 地点登録・管理 -->
+      <!-- タブ2: K-NET CSV統合検索・地点登録・管理 -->
       <div id="panel-stations" class="hidden space-y-2.5">
-        <div>
-          <label class="block text-[11px] text-slate-400 mb-1">主要観測点プリセットから追加</label>
-          <div class="flex gap-1.5">
-            <select id="preset-select" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-sky-500">
+        <!-- CSV読込ステータス & フォールバック -->
+        <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 text-[10px]">
+          <div class="min-w-0">
+            <div id="csv-load-status" class="font-semibold text-sky-300 truncate">
+              stationlist_knet_20261202145745.csv 読込中...
+            </div>
+            <div class="text-slate-500 truncate">強震モニタ 3×3px 中心座標で自動算出</div>
+          </div>
+          <label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer shrink-0 transition">
+            <span>CSV選択</span>
+            <input id="csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
+          </label>
+        </div>
+
+        <!-- 統合検索（都道府県 + キーワード） -->
+        <div class="p-2.5 rounded-lg bg-slate-900/75 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold text-slate-200">K-NET 観測点統合検索</span>
+            <label class="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
+              <input id="include-inactive-checkbox" type="checkbox" class="accent-sky-400 rounded" />
+              <span>休止含む</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-5 gap-1.5">
+            <select id="search-pref-select"
+              class="col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-sky-500">
+              <option value="">全都道府県</option>
             </select>
-            <button id="btn-add-preset" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition shrink-0">
-              追加
-            </button>
+            <input id="search-keyword-input" type="text" placeholder="地点名 / ローマ字 / コード"
+              class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+          </div>
+
+          <div class="flex items-center justify-between text-[10px] text-slate-400">
+            <span id="search-result-count">検索結果: 0件</span>
+            <span class="font-mono text-slate-500">クリックで追加</span>
+          </div>
+
+          <div id="search-result-list" class="max-h-36 overflow-y-auto divide-y divide-slate-800/80 bg-slate-950/90 border border-slate-800 rounded-lg">
+            <div class="p-2 text-center text-slate-500 text-[10px]">CSV読込後に検索できます</div>
           </div>
         </div>
 
-        <div class="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-slate-300">カスタム地点登録</span>
-            <select id="custom-coord-type" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-300">
-              <option value="latlon">緯度・経度 (自動変換)</option>
-              <option value="xy">Kmoni画像 X / Y (352×400)</option>
-            </select>
+        <!-- 手動カスタム座標登録 -->
+        <details class="p-2 rounded-lg bg-slate-900/50 border border-slate-800/90">
+          <summary class="text-[10px] font-semibold text-slate-400 cursor-pointer hover:text-slate-200">
+            手動で緯度経度 / 3×3px中心XYを指定して追加
+          </summary>
+          <div class="mt-2 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] text-slate-400">座標指定方式</span>
+              <select id="custom-coord-type" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-300">
+                <option value="latlon">緯度・経度 (自動変換)</option>
+                <option value="xy">画像 X / Y (352×400)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <input id="custom-name" type="text" placeholder="地点名 (例: 自宅)"
+                class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+              <input id="custom-val1" type="number" step="any" placeholder="緯度 (39.70)"
+                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+              <input id="custom-val2" type="number" step="any" placeholder="経度 (141.15)"
+                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+              <button id="btn-add-custom" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg px-2 py-1 text-[11px] transition">
+                登録
+              </button>
+            </div>
           </div>
-          <div class="grid grid-cols-3 gap-1.5">
-            <input id="custom-name" type="text" placeholder="地点名 (例: 自宅)"
-              class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-            <input id="custom-val1" type="number" step="any" placeholder="緯度 (39.70)"
-              class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-            <input id="custom-val2" type="number" step="any" placeholder="経度 (141.15)"
-              class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-            <button id="btn-add-custom" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg px-2 py-1 transition">
-              登録
-            </button>
-          </div>
-        </div>
+        </details>
 
+        <!-- 監視中の地点一覧 -->
         <div>
           <div class="text-[11px] text-slate-400 mb-1 flex justify-between">
-            <span>登録済み地点一覧</span>
+            <span>監視中の地点一覧</span>
             <span id="station-count-label" class="font-mono text-slate-500">0地点</span>
           </div>
-          <div id="manage-station-list" class="space-y-1 max-h-36 overflow-y-auto pr-0.5"></div>
+          <div id="manage-station-list" class="space-y-1 max-h-32 overflow-y-auto pr-0.5"></div>
         </div>
       </div>
 
@@ -333,6 +372,8 @@
   <canvas id="kmoni-decoder-canvas" width="352" height="400" class="hidden"></canvas>
 
   <script>
+    const CSV_FILENAME = 'stationlist_knet_20261202145745.csv';
+
     const GAS_TEMPLATE_CODE = `function doGet(e) {
   const targetUrl = e.parameter.url;
   if (!targetUrl || !targetUrl.startsWith("http://www.kmoni.bosai.go.jp/")) {
@@ -376,23 +417,15 @@ function createJsonOutput(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }`;
 
-    const PRESET_STATIONS = [
-      { id: 'morioka',   name: '盛岡',         region: '岩手県',   lat: 39.7036, lon: 141.1527 },
-      { id: 'sendai',    name: '仙台',         region: '宮城県',   lat: 38.2682, lon: 140.8694 },
-      { id: 'tokyo',     name: '東京・千代田', region: '東京都',   lat: 35.6895, lon: 139.6917 },
-      { id: 'yokohama',  name: '横浜',         region: '神奈川県', lat: 35.4437, lon: 139.6380 },
-      { id: 'sapporo',   name: '札幌',         region: '北海道',   lat: 43.0618, lon: 141.3545 },
-      { id: 'kushiro',   name: '釧路',         region: '北海道',   lat: 42.9849, lon: 144.3814 },
-      { id: 'aomori',    name: '青森',         region: '青森県',   lat: 40.8246, lon: 140.7406 },
-      { id: 'niigata',   name: '新潟',         region: '新潟県',   lat: 37.9161, lon: 139.0364 },
-      { id: 'nagoya',    name: '名古屋',       region: '愛知県',   lat: 35.1815, lon: 136.9066 },
-      { id: 'osaka',     name: '大阪',         region: '大阪府',   lat: 34.6937, lon: 135.5023 },
-      { id: 'hiroshima', name: '広島',         region: '広島県',   lat: 34.3853, lon: 132.4553 },
-      { id: 'kochi',     name: '高知',         region: '高知県',   lat: 33.5597, lon: 133.5311 },
-      { id: 'fukuoka',   name: '福岡',         region: '福岡県',   lat: 33.5902, lon: 130.4017 },
-      { id: 'kumamoto',  name: '熊本',         region: '熊本県',   lat: 32.8032, lon: 130.7079 },
-      { id: 'naha',      name: '那覇',         region: '沖縄県',   lat: 26.2124, lon: 127.6809 },
+    // 最低限のフォールバックプリセット（CSV未読込時用）
+    const FALLBACK_STATIONS = [
+      { code: 'IWT018', name: '盛岡',         romaji: 'MORIOKA', region: '岩手県',   lat: 39.6954, lon: 141.1477, inactive: false },
+      { code: 'MYG013', name: '仙台',         romaji: 'SENDAI',  region: '宮城県',   lat: 38.2661, lon: 140.9286, inactive: false },
+      { code: 'TKY007', name: '東京・千代田', romaji: 'TOKYO',   region: '東京都',   lat: 35.6938, lon: 139.7536, inactive: false },
     ];
+
+    // K-NET CSVから読み込んだ全観測点マスター
+    let knetCatalog = [];
 
     function latLonToKmoniXY(lat, lon) {
       const x = Math.round((lon - 122.0) * (352 / 26.0));
@@ -404,9 +437,209 @@ function createJsonOutput(obj) {
     }
 
     /**
-     * Kmoni カラーバー(RGB) -> 加速度(Gal) 変換（微弱な青〜赤〜マゼンタまで広めに判定）
-     * 戻り値: { gal: number, score: number } | null
+     * CSV行パーサ（ダブルクォーテーション対応）
      */
+    function parseCsvLine(line) {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          result.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
+    /**
+     * K-NET CSVテキストをパースして観測点配列へ変換
+     * 形式: K-NET,コード,地点名,ローマ字,緯度,経度,標高/深さ,-,都道府県,機種,(休止)
+     */
+    function parseKnetCsvText(csvText) {
+      const lines = csvText.split(/\r?\n/);
+      const items = [];
+      for (const rawLine of lines) {
+        if (!rawLine || !rawLine.trim()) continue;
+        const cols = parseCsvLine(rawLine);
+        if (cols.length < 6) continue;
+
+        const net = cols[0] || 'K-NET';
+        const code = cols[1] || '';
+        const name = cols[2] || '';
+        const romaji = cols[3] || '';
+        const lat = parseFloat(cols[4]);
+        const lon = parseFloat(cols[5]);
+        if (!name || isNaN(lat) || isNaN(lon)) continue;
+
+        const pref = (cols[8] && cols[8] !== '-') ? cols[8] : 'その他';
+        const statusFlag = cols[10] || '';
+        const inactive = statusFlag.includes('休止') || cols[9] === '---';
+        const xy = latLonToKmoniXY(lat, lon);
+
+        items.push({
+          net,
+          code,
+          name,
+          romaji,
+          lat,
+          lon,
+          pref,
+          inactive,
+          x: xy.x,
+          y: xy.y
+        });
+      }
+      return items;
+    }
+
+    function applyKnetCatalog(items, sourceLabel) {
+      knetCatalog = items;
+      const statusEl = document.getElementById('csv-load-status');
+      const activeCount = items.filter(x => !x.inactive).length;
+      statusEl.textContent = `${sourceLabel}: ${items.length}地点 (稼働${activeCount})`;
+      statusEl.className = 'font-semibold text-emerald-300 truncate';
+
+      // 都道府県ドロップダウン更新（五十音/出現順整理）
+      const prefSelect = document.getElementById('search-pref-select');
+      const prevPref = prefSelect.value;
+      const prefsSet = new Set();
+      items.forEach(st => {
+        if (st.pref && st.pref !== 'その他') prefsSet.add(st.pref);
+      });
+      const sortedPrefs = Array.from(prefsSet).sort((a, b) => a.localeCompare(b, 'ja'));
+      if (items.some(st => st.pref === 'その他')) sortedPrefs.push('その他');
+
+      prefSelect.innerHTML = '<option value="">全都道府県</option>';
+      sortedPrefs.forEach(pref => {
+        const opt = document.createElement('option');
+        opt.value = pref;
+        opt.textContent = pref;
+        prefSelect.appendChild(opt);
+      });
+      if (sortedPrefs.includes(prevPref)) prefSelect.value = prevPref;
+
+      // 既存登録地点のうち、CSVに同一コードがあれば最新座標・名称で同期
+      let syncedCount = 0;
+      state.stations.forEach(st => {
+        if (st.code) {
+          const match = items.find(m => m.code === st.code);
+          if (match) {
+            st.name = match.name;
+            st.region = match.pref;
+            st.lat = match.lat;
+            st.lon = match.lon;
+            st.x = match.x;
+            st.y = match.y;
+            syncedCount++;
+          }
+        }
+      });
+      if (syncedCount > 0) {
+        saveState();
+        rebuildStationListUI();
+      }
+
+      renderSearchResults();
+      pushLog('INFO', `${sourceLabel} 読込完了: ${items.length}地点 (登録同期${syncedCount}件)`);
+    }
+
+    async function loadKnetCsvFromSameDir() {
+      try {
+        const res = await fetch(`./${CSV_FILENAME}`, { cache: 'no-store' });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const buf = await res.arrayBuffer();
+        // K-NET公式CSVはShift_JIS(cp932)が多いためshift-jisでデコード
+        const decoder = new TextDecoder('shift-jis');
+        const text = decoder.decode(buf);
+        const parsed = parseKnetCsvText(text);
+        if (parsed.length === 0) {
+          throw new Error('CSV有効行が0件');
+        }
+        applyKnetCatalog(parsed, CSV_FILENAME);
+      } catch (err) {
+        const statusEl = document.getElementById('csv-load-status');
+        statusEl.textContent = `自動読込不可 (${err.message}) → 「CSV選択」から指定可`;
+        statusEl.className = 'font-semibold text-amber-300 truncate';
+        pushLog('WARN', `${CSV_FILENAME} 自動読込失敗 (${err.message})。必要に応じて「CSV選択」をご利用ください。`);
+        renderSearchResults();
+      }
+    }
+
+    function renderSearchResults() {
+      const listEl = document.getElementById('search-result-list');
+      const countEl = document.getElementById('search-result-count');
+      const prefVal = document.getElementById('search-pref-select').value;
+      const kwVal = document.getElementById('search-keyword-input').value.trim().toLowerCase();
+      const includeInactive = document.getElementById('include-inactive-checkbox').checked;
+
+      if (knetCatalog.length === 0) {
+        countEl.textContent = '検索結果: 0件';
+        listEl.innerHTML = `<div class="p-2 text-center text-slate-500 text-[10px]">${CSV_FILENAME} を同じフォルダに配置するか、「CSV選択」を押してください。</div>`;
+        return;
+      }
+
+      const filtered = knetCatalog.filter(st => {
+        if (!includeInactive && st.inactive) return false;
+        if (prefVal && st.pref !== prefVal) return false;
+        if (kwVal) {
+          const hay = `${st.name} ${st.romaji} ${st.code} ${st.pref}`.toLowerCase();
+          return hay.includes(kwVal);
+        }
+        return true;
+      });
+
+      countEl.textContent = `検索結果: ${filtered.length}件`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="p-2 text-center text-slate-500 text-[10px]">条件に一致する観測点がありません。</div>`;
+        return;
+      }
+
+      // 描画負荷軽減のため最大120件表示
+      const displayItems = filtered.slice(0, 120);
+      listEl.innerHTML = displayItems.map((st, idx) => {
+        const alreadyAdded = state.stations.some(s => s.code && st.code && s.code === st.code);
+        return `
+          <button type="button" data-search-idx="${idx}"
+            class="w-full px-2 py-1.5 text-left hover:bg-sky-500/15 flex items-center justify-between gap-2 transition">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 truncate">
+                <span class="font-bold text-slate-100 text-[11px]">${escapeHtml(st.name)}</span>
+                <span class="text-[10px] text-slate-400">${escapeHtml(st.pref)}</span>
+                <span class="text-[9px] font-mono text-sky-400">${escapeHtml(st.code)}</span>
+                ${st.inactive ? '<span class="text-[9px] px-1 rounded bg-amber-500/20 text-amber-300">休止</span>' : ''}
+              </div>
+              <div class="text-[9px] font-mono text-slate-500 truncate">
+                ${escapeHtml(st.romaji)} | (${st.lat.toFixed(2)}, ${st.lon.toFixed(2)}) → 3×3中心(${st.x},${st.y})
+              </div>
+            </div>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${alreadyAdded ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-sky-600/80 text-white'}">
+              ${alreadyAdded ? '+再追加' : '+追加'}
+            </span>
+          </button>
+        `;
+      }).join('') + (filtered.length > 120
+        ? `<div class="p-1.5 text-center text-[9px] text-slate-500 bg-slate-900/60">他 ${filtered.length - 120}件（キーワードや県で絞り込み可能）</div>`
+        : '');
+
+      // クリックイベント用に現在リストを保持
+      listEl._currentItems = displayItems;
+    }
+
     function rgbToGalDetailed(r, g, b, a) {
       if (a < 128) return null;
 
@@ -415,7 +648,6 @@ function createJsonOutput(obj) {
       const min = Math.min(rNorm, gNorm, bNorm);
       const d = max - min;
 
-      // 明るさが極端に低い・ほぼ無彩色（地図枠線や白黒文字）を除外
       const saturation = max === 0 ? 0 : d / max;
       if (max < 0.15 || saturation < 0.18) return null;
 
@@ -428,8 +660,6 @@ function createJsonOutput(obj) {
         }
       }
 
-      // カラーバー色相範囲:
-      // 青(240°: ~0.01gal) -> シアン(180°: ~0.1gal) -> 緑(120°: ~1gal) -> 黄(60°: ~10gal) -> 赤(0°: ~200gal) -> マゼンタ(300°: ~1000gal)
       let normalizedPos = 0;
       if (h >= 265 && h <= 340) {
         normalizedPos = 0.85 + ((360 - h) / 95) * 0.15;
@@ -439,9 +669,9 @@ function createJsonOutput(obj) {
         return null;
       }
 
-      const logGal = -2.0 + normalizedPos * 5.0; // 0.01gal ~ 1000gal
+      const logGal = -2.0 + normalizedPos * 5.0;
       const gal = Math.pow(10, logGal);
-      const score = saturation * max; // 彩度と輝度の積（ドット中心ほど高い）
+      const score = saturation * max;
       return { gal, score };
     }
 
@@ -469,7 +699,7 @@ function createJsonOutput(obj) {
       }
     }
 
-    const STORAGE_KEY = 'kmoni_gas_widget_v4';
+    const STORAGE_KEY = 'kmoni_gas_widget_v5';
     let state = {
       stations: [],
       gasUrl: '',
@@ -513,11 +743,9 @@ function createJsonOutput(obj) {
       if (logHistory.length > MAX_LOGS) {
         logHistory.pop();
       }
-
       if ((category === 'ERR' || category === 'WARN') && !state.logPanelOpen) {
         unreadErrorCount++;
       }
-
       renderLogs();
     }
 
@@ -528,9 +756,7 @@ function createJsonOutput(obj) {
       const logPanel = document.getElementById('log-panel');
 
       logPanel.classList.toggle('hidden', !state.logPanelOpen);
-      if (state.logPanelOpen) {
-        unreadErrorCount = 0;
-      }
+      if (state.logPanelOpen) unreadErrorCount = 0;
       errBadge.classList.toggle('hidden', unreadErrorCount === 0);
 
       const filtered = logHistory.filter(item => {
@@ -591,20 +817,18 @@ function createJsonOutput(obj) {
       }
 
       if (state.stations.length === 0) {
-        ['morioka', 'sendai', 'tokyo'].forEach(id => {
-          const p = PRESET_STATIONS.find(item => item.id === id);
-          if (p) {
-            const xy = latLonToKmoniXY(p.lat, p.lon);
-            state.stations.push({
-              id: p.id + '_' + Math.random().toString(36).slice(2, 6),
-              name: p.name,
-              region: p.region,
-              lat: p.lat,
-              lon: p.lon,
-              x: xy.x,
-              y: xy.y
-            });
-          }
+        FALLBACK_STATIONS.forEach(p => {
+          const xy = latLonToKmoniXY(p.lat, p.lon);
+          state.stations.push({
+            id: p.code.toLowerCase() + '_' + Math.random().toString(36).slice(2, 6),
+            code: p.code,
+            name: p.name,
+            region: p.region,
+            lat: p.lat,
+            lon: p.lon,
+            x: xy.x,
+            y: xy.y
+          });
         });
         saveState();
       }
@@ -634,7 +858,6 @@ function createJsonOutput(obj) {
           currentGal: 0.04,
           peakGal: 0.04,
           lastValidGal: null,
-          lastHitInfo: null,
           phase: Math.random() * Math.PI * 2,
           samples: new Float32Array(240).fill(0)
         });
@@ -717,36 +940,39 @@ function createJsonOutput(obj) {
     }
 
     /**
-     * 観測点座標周辺（9x9px = ±4px）から最も強いカラーバーピクセルを検索
+     * 強震モニタ 3x3px（±1px）基準で走査し、未検出時のみ ±2px を補助確認
      */
-    function detectGalAroundPoint(cx, cy) {
-      let best = null; // { gal, px, py, r, g, b, score }
-
-      for (let dy = -4; dy <= 4; dy++) {
-        for (let dx = -4; dx <= 4; dx++) {
-          const px = Math.max(0, Math.min(351, cx + dx));
-          const py = Math.max(0, Math.min(399, cy + dy));
-          const pixel = decoderCtx.getImageData(px, py, 1, 1).data;
-          const res = rgbToGalDetailed(pixel[0], pixel[1], pixel[2], pixel[3]);
-          if (res !== null) {
-            // 中心に近いピクセルをわずかに優遇しつつ、彩度・輝度が高いものを採用
-            const distPenalty = Math.hypot(dx, dy) * 0.04;
-            const effectiveScore = res.score - distPenalty;
-            if (!best || effectiveScore > best.effectiveScore) {
-              best = {
-                gal: res.gal,
-                px,
-                py,
-                r: pixel[0],
-                g: pixel[1],
-                b: pixel[2],
-                effectiveScore
-              };
+    function detectGalIn3x3(cx, cy) {
+      function scanBox(radius, modeTag) {
+        let best = null;
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            const px = Math.max(0, Math.min(351, cx + dx));
+            const py = Math.max(0, Math.min(399, cy + dy));
+            const pixel = decoderCtx.getImageData(px, py, 1, 1).data;
+            const res = rgbToGalDetailed(pixel[0], pixel[1], pixel[2], pixel[3]);
+            if (res !== null) {
+              const distPenalty = Math.hypot(dx, dy) * 0.03;
+              const effectiveScore = res.score - distPenalty;
+              if (!best || effectiveScore > best.effectiveScore) {
+                best = {
+                  gal: res.gal,
+                  px,
+                  py,
+                  r: pixel[0],
+                  g: pixel[1],
+                  b: pixel[2],
+                  modeTag,
+                  effectiveScore
+                };
+              }
             }
           }
         }
+        return best;
       }
-      return best;
+
+      return scanBox(1, '3x3') || scanBox(2, '±2px');
     }
 
     async function fetchKmoniViaGas() {
@@ -797,22 +1023,19 @@ function createJsonOutput(obj) {
 
             state.stations.forEach(st => {
               const rt = ensureRuntime(st.id);
-              const hit = detectGalAroundPoint(st.x, st.y);
+              const hit = detectGalIn3x3(st.x, st.y);
 
               if (hit !== null) {
                 rt.targetGal = hit.gal;
                 rt.lastValidGal = hit.gal;
-                rt.lastHitInfo = hit;
                 if (hit.gal > maxDetectedAcrossAll) {
                   maxDetectedAcrossAll = hit.gal;
                 }
                 const galStr = hit.gal >= 10 ? hit.gal.toFixed(1) : hit.gal.toFixed(2);
                 stationSummaries.push(`${st.name}:${galStr}`);
-                detailLines.push(`${st.name}=${galStr}(@${hit.px},${hit.py} rgb(${hit.r},${hit.g},${hit.b}))`);
+                detailLines.push(`${st.name}=${galStr}[${hit.modeTag}@${hit.px},${hit.py} rgb(${hit.r},${hit.g},${hit.b})]`);
               } else {
                 missedCount++;
-                // 今回9x9px内にカラーバー色が見つからなかった場合:
-                // 直近の正常検出値があればそれを維持し、なければ 0.02 gal として波形は動かす
                 if (rt.lastValidGal !== null) {
                   rt.targetGal = rt.lastValidGal;
                   const holdStr = rt.lastValidGal >= 10 ? rt.lastValidGal.toFixed(1) : rt.lastValidGal.toFixed(2);
@@ -821,7 +1044,6 @@ function createJsonOutput(obj) {
                   rt.targetGal = 0.02;
                   stationSummaries.push(`${st.name}:---(未検出)`);
                 }
-                // 中心ピクセルのRGBを診断用に記録
                 const centerPx = decoderCtx.getImageData(st.x, st.y, 1, 1).data;
                 detailLines.push(`${st.name}=非検出(@${st.x},${st.y} rgb(${centerPx[0]},${centerPx[1]},${centerPx[2]}))`);
               }
@@ -836,7 +1058,7 @@ function createJsonOutput(obj) {
             pushLog('GAL', `${display} [${elapsedMs}ms] ${detailLines.join(' | ')}`);
 
             if (missedCount > 0) {
-              pushLog('WARN', `${missedCount}地点で新規ピクセル未検出（地点登録でXY座標や緯度経度を確認してください）`);
+              pushLog('WARN', `${missedCount}地点で新規ピクセル未検出（休止観測点や海上の可能性あり）`);
             }
 
             if (maxDetectedAcrossAll >= 8.0) {
@@ -1061,6 +1283,23 @@ function createJsonOutput(obj) {
       ctx.fill();
     }
 
+    function addStationFromItem(item) {
+      state.stations.push({
+        id: (item.code || 'st').toLowerCase() + '_' + Math.random().toString(36).slice(2, 6),
+        code: item.code || '',
+        name: item.name,
+        region: item.region || item.pref || '',
+        lat: item.lat,
+        lon: item.lon,
+        x: item.x,
+        y: item.y
+      });
+      saveState();
+      rebuildStationListUI();
+      renderSearchResults();
+      pushLog('INFO', `観測点追加: ${item.name}${item.code ? ` (${item.code})` : ''} [3×3中心(${item.x},${item.y})]`);
+    }
+
     function rebuildStationListUI() {
       const container = document.getElementById('station-list');
       const manageContainer = document.getElementById('manage-station-list');
@@ -1073,7 +1312,7 @@ function createJsonOutput(obj) {
       if (state.stations.length === 0) {
         container.innerHTML = `
           <div class="p-4 text-center text-xs text-slate-400">
-            観測点が登録されていません。<br>右上の「設定」＞「地点登録」から追加してください。
+            観測点が登録されていません。<br>右上の「設定」＞「地点検索・登録」から追加してください。
           </div>`;
         return;
       }
@@ -1081,6 +1320,7 @@ function createJsonOutput(obj) {
       state.stations.forEach((st, index) => {
         ensureRuntime(st.id);
 
+        const subLabel = st.code ? `${st.region}・${st.code}` : (st.region || `XY:${st.x},${st.y}`);
         const card = document.createElement('div');
         card.className = 'px-3 py-2 flex items-center gap-2.5 hover:bg-slate-900/40 transition';
         card.innerHTML = `
@@ -1097,7 +1337,7 @@ function createJsonOutput(obj) {
             <div class="flex items-baseline justify-between gap-1 mb-0.5">
               <div class="flex items-baseline gap-1.5 truncate">
                 <span class="text-xs font-bold text-slate-100 truncate">${escapeHtml(st.name)}</span>
-                <span class="text-[10px] text-slate-500 truncate">${escapeHtml(st.region || `XY:${st.x},${st.y}`)}</span>
+                <span class="text-[10px] text-slate-500 truncate">${escapeHtml(subLabel)}</span>
               </div>
               <span id="peak-${st.id}" class="text-[9px] font-mono text-slate-500 shrink-0">MAX 0.04</span>
             </div>
@@ -1120,7 +1360,7 @@ function createJsonOutput(obj) {
         manageItem.innerHTML = `
           <div class="truncate pr-2">
             <span class="font-medium text-slate-200">${escapeHtml(st.name)}</span>
-            <span class="text-[10px] font-mono text-slate-500 ml-1">(${st.x}, ${st.y})</span>
+            <span class="text-[10px] font-mono text-slate-500 ml-1">${st.code ? st.code + ' ' : ''}(${st.x},${st.y})</span>
           </div>
           <div class="flex items-center gap-1 shrink-0">
             <button data-action="up" data-idx="${index}" class="p-1 hover:bg-slate-800 rounded text-slate-400 hover:text-slate-200 ${index === 0 ? 'opacity-30 pointer-events-none' : ''}">▲</button>
@@ -1178,17 +1418,43 @@ function createJsonOutput(obj) {
     }
 
     function bindEvents() {
-      const presetSelect = document.getElementById('preset-select');
-      PRESET_STATIONS.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = `${p.name}（${p.region}）`;
-        presetSelect.appendChild(opt);
-      });
-
       const gasTextarea = document.getElementById('gas-source-textarea');
       gasTextarea.value = GAS_TEMPLATE_CODE;
 
+      // CSVファイル手動選択フォールバック
+      document.getElementById('csv-file-input').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const buf = await file.arrayBuffer();
+        let text = '';
+        try {
+          text = new TextDecoder('shift-jis').decode(buf);
+        } catch (_) {
+          text = new TextDecoder('utf-8').decode(buf);
+        }
+        const parsed = parseKnetCsvText(text);
+        if (parsed.length > 0) {
+          applyKnetCatalog(parsed, file.name);
+        } else {
+          pushLog('ERR', `${file.name} から有効な観測点を読み取れませんでした`);
+        }
+      });
+
+      // 統合検索イベント
+      document.getElementById('search-pref-select').addEventListener('change', renderSearchResults);
+      document.getElementById('search-keyword-input').addEventListener('input', renderSearchResults);
+      document.getElementById('include-inactive-checkbox').addEventListener('change', renderSearchResults);
+
+      document.getElementById('search-result-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-search-idx]');
+        const listEl = document.getElementById('search-result-list');
+        if (!btn || !listEl._currentItems) return;
+        const idx = parseInt(btn.dataset.searchIdx, 10);
+        const item = listEl._currentItems[idx];
+        if (item) addStationFromItem(item);
+      });
+
+      // ログパネル開閉・フィルタ・消去
       document.getElementById('btn-toggle-log').addEventListener('click', () => {
         state.logPanelOpen = !state.logPanelOpen;
         if (state.logPanelOpen) unreadErrorCount = 0;
@@ -1211,6 +1477,7 @@ function createJsonOutput(obj) {
         renderLogs();
       });
 
+      // 設定ドロワー開閉
       const drawer = document.getElementById('settings-drawer');
       document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
         drawer.classList.toggle('hidden');
@@ -1290,24 +1557,6 @@ function createJsonOutput(obj) {
         setTimeout(() => { copyBtn.textContent = orig; }, 1500);
       });
 
-      document.getElementById('btn-add-preset').addEventListener('click', () => {
-        const p = PRESET_STATIONS.find(item => item.id === presetSelect.value);
-        if (!p) return;
-        const xy = latLonToKmoniXY(p.lat, p.lon);
-        state.stations.push({
-          id: p.id + '_' + Math.random().toString(36).slice(2, 6),
-          name: p.name,
-          region: p.region,
-          lat: p.lat,
-          lon: p.lon,
-          x: xy.x,
-          y: xy.y
-        });
-        saveState();
-        rebuildStationListUI();
-        pushLog('INFO', `観測点追加: ${p.name} (XY:${xy.x},${xy.y})`);
-      });
-
       const coordType = document.getElementById('custom-coord-type');
       const val1 = document.getElementById('custom-val1');
       const val2 = document.getElementById('custom-val2');
@@ -1328,8 +1577,10 @@ function createJsonOutput(obj) {
         const v2 = parseFloat(val2.value);
         if (!name || isNaN(v1) || isNaN(v2)) return;
 
-        let x = 0, y = 0, region = '';
+        let x = 0, y = 0, region = '', lat = null, lon = null;
         if (coordType.value === 'latlon') {
+          lat = v1;
+          lon = v2;
           const xy = latLonToKmoniXY(v1, v2);
           x = xy.x;
           y = xy.y;
@@ -1342,8 +1593,11 @@ function createJsonOutput(obj) {
 
         state.stations.push({
           id: 'cust_' + Math.random().toString(36).slice(2, 7),
+          code: '',
           name,
           region,
+          lat,
+          lon,
           x,
           y
         });
@@ -1352,7 +1606,7 @@ function createJsonOutput(obj) {
         val2.value = '';
         saveState();
         rebuildStationListUI();
-        pushLog('INFO', `カスタム地点登録: ${name} (XY:${x},${y})`);
+        pushLog('INFO', `手動地点登録: ${name} [3×3中心(${x},${y})]`);
       });
 
       document.getElementById('manage-station-list').addEventListener('click', (e) => {
@@ -1374,6 +1628,7 @@ function createJsonOutput(obj) {
         }
         saveState();
         rebuildStationListUI();
+        renderSearchResults();
       });
 
       updateSoundButtonUI();
@@ -1451,8 +1706,9 @@ function createJsonOutput(obj) {
       bindEvents();
       updateLogFilterButtonsUI();
       rebuildStationListUI();
-      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・9x9px探索有効)`);
+      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・3×3px走査有効)`);
       renderLogs();
+      loadKnetCsvFromSameDir();
       startLoops();
     });
   </script>
