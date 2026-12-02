@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KMONI 疑似地震波形モニタ (GAS対応版 + 取得ログ)</title>
+  <title>KMONI 疑似地震波形モニタ (GAS対応版 + 取得ログ強化)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,13 +29,11 @@
     html, body {
       margin: 0;
       padding: 8px;
-      /* OBSブラウザソースでそのまま透過オーバーレイとして使えるよう背景は透明に */
       background: transparent !important;
       color: #e2e8f0;
       font-family: 'Noto Sans JP', 'Inter', sans-serif;
       overflow-x: hidden;
     }
-    /* 開発・単体プレビュー時に見やすいよう背景トグル用クラス */
     body.preview-bg {
       background-color: #070a10 !important;
       background-image: radial-gradient(rgba(56, 189, 248, 0.1) 1px, transparent 0) !important;
@@ -78,13 +76,11 @@
 </head>
 <body class="preview-bg">
 
-  <!-- 左上固定コンパクトウィジェット (幅 ~395px) -->
-  <div id="widget-root" class="w-full max-w-[395px] glass-widget rounded-xl overflow-hidden transition-all duration-200">
+  <div id="widget-root" class="w-full max-w-[400px] glass-widget rounded-xl overflow-hidden transition-all duration-200">
     
     <!-- ヘッダーバー -->
     <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-1.5">
       <div class="flex items-center gap-2 min-w-0">
-        <!-- 接続ステータスランプ -->
         <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>
         <div class="truncate">
           <div class="flex items-center gap-1.5">
@@ -99,7 +95,6 @@
         </div>
       </div>
 
-      <!-- クイック操作ボタン -->
       <div class="flex items-center gap-1 shrink-0">
         <button id="btn-sound-toggle" title="揺れ検知チャイム ON/OFF"
           class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 border border-slate-700/70 transition active:scale-95">
@@ -150,13 +145,9 @@
     </div>
 
     <!-- 観測点波形リスト -->
-    <div id="station-list" class="divide-y divide-slate-800/80 max-h-[420px] overflow-y-auto">
-      <!-- JSで動的生成 -->
-    </div>
+    <div id="station-list" class="divide-y divide-slate-800/80 max-h-[420px] overflow-y-auto"></div>
 
-    <!-- ====================================================================== -->
-    <!-- 新規追加: gal取得・通信診断ログパネル                                   -->
-    <!-- ====================================================================== -->
+    <!-- gal取得・通信診断ログパネル -->
     <div id="log-panel" class="border-t border-slate-700/80 bg-slate-950/95">
       <div class="px-3 py-1.5 bg-slate-900/90 border-b border-slate-800/90 flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5">
@@ -176,13 +167,11 @@
         </div>
       </div>
 
-      <!-- 直近gal取得スナップショットバー -->
       <div id="latest-gal-snapshot" class="px-3 py-1 bg-slate-900/40 border-b border-slate-800/70 text-[10px] font-mono text-slate-400 truncate selectable-log">
         最新GAL取得: まだGASから取得していません
       </div>
 
-      <!-- ログ一覧本体 -->
-      <div id="log-entries" class="max-h-40 overflow-y-auto px-2.5 py-1.5 space-y-1 font-mono text-[10px] leading-snug selectable-log">
+      <div id="log-entries" class="max-h-44 overflow-y-auto px-2.5 py-1.5 space-y-1 font-mono text-[10px] leading-snug selectable-log">
         <div class="text-slate-500 py-1">ログ待機中... GAS URLを設定するか「今すぐGAS接続テスト」を押してください。</div>
       </div>
     </div>
@@ -190,7 +179,6 @@
     <!-- 開閉式 設定・地点登録・GASドロワー -->
     <div id="settings-drawer" class="hidden border-t border-slate-700/80 bg-slate-950/95 p-3 space-y-3 text-xs">
       
-      <!-- 3タブ切替 -->
       <div class="grid grid-cols-3 gap-1 p-0.5 bg-slate-900 rounded-lg border border-slate-800">
         <button id="tab-gas" class="py-1.5 rounded-md font-medium bg-slate-800 text-sky-300 shadow-sm transition">
           GAS接続
@@ -234,7 +222,6 @@
           </div>
         </div>
 
-        <!-- GAS無料枠（20,000回/日）消費目安メーター -->
         <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800 flex items-center justify-between text-[10px]">
           <span class="text-slate-400">24時間連続稼働時のGAS消費目安:</span>
           <span id="quota-estimate" class="font-mono font-semibold text-emerald-400">約 17,568 / 20,000 回</span>
@@ -249,7 +236,6 @@
           </button>
         </div>
 
-        <!-- 折りたたみ式 GASコードコピー領域 -->
         <div id="gas-code-box" class="hidden space-y-1.5 pt-1 border-t border-slate-800">
           <div class="flex items-center justify-between">
             <span class="text-[10px] text-slate-400">GASエディタに貼り付けて「全員」でデプロイ:</span>
@@ -301,8 +287,7 @@
             <span>登録済み地点一覧</span>
             <span id="station-count-label" class="font-mono text-slate-500">0地点</span>
           </div>
-          <div id="manage-station-list" class="space-y-1 max-h-36 overflow-y-auto pr-0.5">
-          </div>
+          <div id="manage-station-list" class="space-y-1 max-h-36 overflow-y-auto pr-0.5"></div>
         </div>
       </div>
 
@@ -345,16 +330,9 @@
     </div>
   </div>
 
-  <!-- 隠しCanvas（Kmoniリアルタイム画像のピクセルデコード用 352x400） -->
   <canvas id="kmoni-decoder-canvas" width="352" height="400" class="hidden"></canvas>
 
   <script>
-    /**
-     * ============================================================================
-     * KMONI 疑似地震波形モニタ (GASプロキシ完全対応版 + 取得ログパネル)
-     * ============================================================================
-     */
-
     const GAS_TEMPLATE_CODE = `function doGet(e) {
   const targetUrl = e.parameter.url;
   if (!targetUrl || !targetUrl.startsWith("http://www.kmoni.bosai.go.jp/")) {
@@ -399,21 +377,21 @@ function createJsonOutput(obj) {
 }`;
 
     const PRESET_STATIONS = [
-      { id: 'morioka',   name: '盛岡',       region: '岩手県', lat: 39.7036, lon: 141.1527 },
-      { id: 'sendai',    name: '仙台',       region: '宮城県', lat: 38.2682, lon: 140.8694 },
-      { id: 'tokyo',     name: '東京・千代田', region: '東京都', lat: 35.6895, lon: 139.6917 },
-      { id: 'yokohama',  name: '横浜',       region: '神奈川県', lat: 35.4437, lon: 139.6380 },
-      { id: 'sapporo',   name: '札幌',       region: '北海道', lat: 43.0618, lon: 141.3545 },
-      { id: 'kushiro',   name: '釧路',       region: '北海道', lat: 42.9849, lon: 144.3814 },
-      { id: 'aomori',    name: '青森',       region: '青森県', lat: 40.8246, lon: 140.7406 },
-      { id: 'niigata',   name: '新潟',       region: '新潟県', lat: 37.9161, lon: 139.0364 },
-      { id: 'nagoya',    name: '名古屋',     region: '愛知県', lat: 35.1815, lon: 136.9066 },
-      { id: 'osaka',     name: '大阪',       region: '大阪府', lat: 34.6937, lon: 135.5023 },
-      { id: 'hiroshima', name: '広島',       region: '広島県', lat: 34.3853, lon: 132.4553 },
-      { id: 'kochi',     name: '高知',       region: '高知県', lat: 33.5597, lon: 133.5311 },
-      { id: 'fukuoka',   name: '福岡',       region: '福岡県', lat: 33.5902, lon: 130.4017 },
-      { id: 'kumamoto',  name: '熊本',       region: '熊本県', lat: 32.8032, lon: 130.7079 },
-      { id: 'naha',      name: '那覇',       region: '沖縄県', lat: 26.2124, lon: 127.6809 },
+      { id: 'morioka',   name: '盛岡',         region: '岩手県',   lat: 39.7036, lon: 141.1527 },
+      { id: 'sendai',    name: '仙台',         region: '宮城県',   lat: 38.2682, lon: 140.8694 },
+      { id: 'tokyo',     name: '東京・千代田', region: '東京都',   lat: 35.6895, lon: 139.6917 },
+      { id: 'yokohama',  name: '横浜',         region: '神奈川県', lat: 35.4437, lon: 139.6380 },
+      { id: 'sapporo',   name: '札幌',         region: '北海道',   lat: 43.0618, lon: 141.3545 },
+      { id: 'kushiro',   name: '釧路',         region: '北海道',   lat: 42.9849, lon: 144.3814 },
+      { id: 'aomori',    name: '青森',         region: '青森県',   lat: 40.8246, lon: 140.7406 },
+      { id: 'niigata',   name: '新潟',         region: '新潟県',   lat: 37.9161, lon: 139.0364 },
+      { id: 'nagoya',    name: '名古屋',       region: '愛知県',   lat: 35.1815, lon: 136.9066 },
+      { id: 'osaka',     name: '大阪',         region: '大阪府',   lat: 34.6937, lon: 135.5023 },
+      { id: 'hiroshima', name: '広島',         region: '広島県',   lat: 34.3853, lon: 132.4553 },
+      { id: 'kochi',     name: '高知',         region: '高知県',   lat: 33.5597, lon: 133.5311 },
+      { id: 'fukuoka',   name: '福岡',         region: '福岡県',   lat: 33.5902, lon: 130.4017 },
+      { id: 'kumamoto',  name: '熊本',         region: '熊本県',   lat: 32.8032, lon: 130.7079 },
+      { id: 'naha',      name: '那覇',         region: '沖縄県',   lat: 26.2124, lon: 127.6809 },
     ];
 
     function latLonToKmoniXY(lat, lon) {
@@ -425,7 +403,11 @@ function createJsonOutput(obj) {
       };
     }
 
-    function rgbToGal(r, g, b, a) {
+    /**
+     * Kmoni カラーバー(RGB) -> 加速度(Gal) 変換（微弱な青〜赤〜マゼンタまで広めに判定）
+     * 戻り値: { gal: number, score: number } | null
+     */
+    function rgbToGalDetailed(r, g, b, a) {
       if (a < 128) return null;
 
       const rNorm = r / 255, gNorm = g / 255, bNorm = b / 255;
@@ -433,7 +415,9 @@ function createJsonOutput(obj) {
       const min = Math.min(rNorm, gNorm, bNorm);
       const d = max - min;
 
-      if (max === 0 || (d / max) < 0.35) return null;
+      // 明るさが極端に低い・ほぼ無彩色（地図枠線や白黒文字）を除外
+      const saturation = max === 0 ? 0 : d / max;
+      if (max < 0.15 || saturation < 0.18) return null;
 
       let h = 0;
       if (d !== 0) {
@@ -444,17 +428,21 @@ function createJsonOutput(obj) {
         }
       }
 
+      // カラーバー色相範囲:
+      // 青(240°: ~0.01gal) -> シアン(180°: ~0.1gal) -> 緑(120°: ~1gal) -> 黄(60°: ~10gal) -> 赤(0°: ~200gal) -> マゼンタ(300°: ~1000gal)
       let normalizedPos = 0;
-      if (h >= 270 && h <= 330) {
-        normalizedPos = 0.85 + ((360 - h) / 90) * 0.15;
-      } else if (h <= 245) {
-        normalizedPos = Math.max(0, Math.min(0.85, ((245 - h) / 245) * 0.85));
+      if (h >= 265 && h <= 340) {
+        normalizedPos = 0.85 + ((360 - h) / 95) * 0.15;
+      } else if (h <= 255) {
+        normalizedPos = Math.max(0, Math.min(0.85, ((255 - h) / 255) * 0.85));
       } else {
-        return 0.02;
+        return null;
       }
 
-      const logGal = -2.0 + normalizedPos * 5.0;
-      return Math.pow(10, logGal);
+      const logGal = -2.0 + normalizedPos * 5.0; // 0.01gal ~ 1000gal
+      const gal = Math.pow(10, logGal);
+      const score = saturation * max; // 彩度と輝度の積（ドット中心ほど高い）
+      return { gal, score };
     }
 
     function getIntensityInfo(gal) {
@@ -481,7 +469,7 @@ function createJsonOutput(obj) {
       }
     }
 
-    const STORAGE_KEY = 'kmoni_gas_widget_v3';
+    const STORAGE_KEY = 'kmoni_gas_widget_v4';
     let state = {
       stations: [],
       gasUrl: '',
@@ -502,7 +490,7 @@ function createJsonOutput(obj) {
 
     const runtimeMap = new Map();
     const logHistory = [];
-    const MAX_LOGS = 120;
+    const MAX_LOGS = 140;
     let unreadErrorCount = 0;
 
     function formatTimeOnlyJst(date = new Date()) {
@@ -514,9 +502,6 @@ function createJsonOutput(obj) {
       return `${hh}:${mi}:${ss}.${ms}`;
     }
 
-    /**
-     * ログ追加ヘルパー ('INFO' | 'GAL' | 'SYNC' | 'WARN' | 'ERR')
-     */
     function pushLog(category, message) {
       const entry = {
         id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -614,6 +599,8 @@ function createJsonOutput(obj) {
               id: p.id + '_' + Math.random().toString(36).slice(2, 6),
               name: p.name,
               region: p.region,
+              lat: p.lat,
+              lon: p.lon,
               x: xy.x,
               y: xy.y
             });
@@ -646,7 +633,8 @@ function createJsonOutput(obj) {
           targetGal: 0.04,
           currentGal: 0.04,
           peakGal: 0.04,
-          lastDetectedGal: null,
+          lastValidGal: null,
+          lastHitInfo: null,
           phase: Math.random() * Math.PI * 2,
           samples: new Float32Array(240).fill(0)
         });
@@ -679,11 +667,6 @@ function createJsonOutput(obj) {
       } catch (e) {}
     }
 
-    /**
-     * ============================================================================
-     * GASプロキシ経由 Kmoni リアルタイム取得エンジン（ログ出力強化版）
-     * ============================================================================
-     */
     const decoderCanvas = document.getElementById('kmoni-decoder-canvas');
     const decoderCtx = decoderCanvas.getContext('2d', { willReadFrequently: true });
 
@@ -733,6 +716,39 @@ function createJsonOutput(obj) {
       }
     }
 
+    /**
+     * 観測点座標周辺（9x9px = ±4px）から最も強いカラーバーピクセルを検索
+     */
+    function detectGalAroundPoint(cx, cy) {
+      let best = null; // { gal, px, py, r, g, b, score }
+
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          const px = Math.max(0, Math.min(351, cx + dx));
+          const py = Math.max(0, Math.min(399, cy + dy));
+          const pixel = decoderCtx.getImageData(px, py, 1, 1).data;
+          const res = rgbToGalDetailed(pixel[0], pixel[1], pixel[2], pixel[3]);
+          if (res !== null) {
+            // 中心に近いピクセルをわずかに優遇しつつ、彩度・輝度が高いものを採用
+            const distPenalty = Math.hypot(dx, dy) * 0.04;
+            const effectiveScore = res.score - distPenalty;
+            if (!best || effectiveScore > best.effectiveScore) {
+              best = {
+                gal: res.gal,
+                px,
+                py,
+                r: pixel[0],
+                g: pixel[1],
+                b: pixel[2],
+                effectiveScore
+              };
+            }
+          }
+        }
+      }
+      return best;
+    }
+
     async function fetchKmoniViaGas() {
       const gasUrl = state.gasUrl.trim();
       if (!gasUrl || !gasUrl.startsWith('https://script.google.com/')) {
@@ -776,33 +792,38 @@ function createJsonOutput(obj) {
 
             let maxDetectedAcrossAll = 0;
             const stationSummaries = [];
+            const detailLines = [];
+            let missedCount = 0;
 
             state.stations.forEach(st => {
               const rt = ensureRuntime(st.id);
-              let detectedGal = null;
+              const hit = detectGalAroundPoint(st.x, st.y);
 
-              for (let dy = -2; dy <= 2; dy++) {
-                for (let dx = -2; dx <= 2; dx++) {
-                  const px = Math.max(0, Math.min(351, st.x + dx));
-                  const py = Math.max(0, Math.min(399, st.y + dy));
-                  const pixel = decoderCtx.getImageData(px, py, 1, 1).data;
-                  const g = rgbToGal(pixel[0], pixel[1], pixel[2], pixel[3]);
-                  if (g !== null && (detectedGal === null || g > detectedGal)) {
-                    detectedGal = g;
-                  }
+              if (hit !== null) {
+                rt.targetGal = hit.gal;
+                rt.lastValidGal = hit.gal;
+                rt.lastHitInfo = hit;
+                if (hit.gal > maxDetectedAcrossAll) {
+                  maxDetectedAcrossAll = hit.gal;
                 }
-              }
-
-              rt.lastDetectedGal = detectedGal;
-              if (detectedGal !== null) {
-                rt.targetGal = detectedGal;
-                if (detectedGal > maxDetectedAcrossAll) {
-                  maxDetectedAcrossAll = detectedGal;
-                }
-                const galStr = detectedGal >= 10 ? detectedGal.toFixed(1) : detectedGal.toFixed(2);
+                const galStr = hit.gal >= 10 ? hit.gal.toFixed(1) : hit.gal.toFixed(2);
                 stationSummaries.push(`${st.name}:${galStr}`);
+                detailLines.push(`${st.name}=${galStr}(@${hit.px},${hit.py} rgb(${hit.r},${hit.g},${hit.b}))`);
               } else {
-                stationSummaries.push(`${st.name}:---(非検出)`);
+                missedCount++;
+                // 今回9x9px内にカラーバー色が見つからなかった場合:
+                // 直近の正常検出値があればそれを維持し、なければ 0.02 gal として波形は動かす
+                if (rt.lastValidGal !== null) {
+                  rt.targetGal = rt.lastValidGal;
+                  const holdStr = rt.lastValidGal >= 10 ? rt.lastValidGal.toFixed(1) : rt.lastValidGal.toFixed(2);
+                  stationSummaries.push(`${st.name}:${holdStr}[保持]`);
+                } else {
+                  rt.targetGal = 0.02;
+                  stationSummaries.push(`${st.name}:---(未検出)`);
+                }
+                // 中心ピクセルのRGBを診断用に記録
+                const centerPx = decoderCtx.getImageData(st.x, st.y, 1, 1).data;
+                detailLines.push(`${st.name}=非検出(@${st.x},${st.y} rgb(${centerPx[0]},${centerPx[1]},${centerPx[2]}))`);
               }
             });
 
@@ -812,7 +833,11 @@ function createJsonOutput(obj) {
               : `${display} [${elapsedMs}ms] → 観測点0件`;
 
             document.getElementById('latest-gal-snapshot').textContent = `最新GAL取得: ${summaryText}`;
-            pushLog('GAL', summaryText);
+            pushLog('GAL', `${display} [${elapsedMs}ms] ${detailLines.join(' | ')}`);
+
+            if (missedCount > 0) {
+              pushLog('WARN', `${missedCount}地点で新規ピクセル未検出（地点登録でXY座標や緯度経度を確認してください）`);
+            }
 
             if (maxDetectedAcrossAll >= 8.0) {
               playAlertChime();
@@ -1164,7 +1189,6 @@ function createJsonOutput(obj) {
       const gasTextarea = document.getElementById('gas-source-textarea');
       gasTextarea.value = GAS_TEMPLATE_CODE;
 
-      // ログパネル開閉・フィルタ・消去
       document.getElementById('btn-toggle-log').addEventListener('click', () => {
         state.logPanelOpen = !state.logPanelOpen;
         if (state.logPanelOpen) unreadErrorCount = 0;
@@ -1187,7 +1211,6 @@ function createJsonOutput(obj) {
         renderLogs();
       });
 
-      // 設定ドロワー開閉
       const drawer = document.getElementById('settings-drawer');
       document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
         drawer.classList.toggle('hidden');
@@ -1275,6 +1298,8 @@ function createJsonOutput(obj) {
           id: p.id + '_' + Math.random().toString(36).slice(2, 6),
           name: p.name,
           region: p.region,
+          lat: p.lat,
+          lon: p.lon,
           x: xy.x,
           y: xy.y
         });
@@ -1426,7 +1451,7 @@ function createJsonOutput(obj) {
       bindEvents();
       updateLogFilterButtonsUI();
       rebuildStationListUI();
-      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録)`);
+      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・9x9px探索有効)`);
       renderLogs();
       startLoops();
     });
