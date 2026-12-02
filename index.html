@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KMONI 疑似地震波形モニタ (座標デバッグマップ付き完全版)</title>
+  <title>KMONI 疑似地震波形モニタ (座標補正・デバッグマップ修正版)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -192,7 +192,7 @@
             GAS接続
           </button>
           <button id="tab-stations" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
-            地点検索・登録
+            地点検索・座標補正
           </button>
           <button id="tab-sim" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
             波形・テスト
@@ -256,20 +256,50 @@
           </div>
         </div>
 
-        <!-- タブ2: K-NET CSV統合検索・地点登録・管理 -->
+        <!-- タブ2: K-NET CSV統合検索・座標補正・地点登録 -->
         <div id="panel-stations" class="hidden space-y-2.5">
           <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 text-[10px]">
             <div class="min-w-0">
               <div id="csv-load-status" class="font-semibold text-sky-300 truncate">
                 stationlist_knet_20261202145745.csv 読込中...
               </div>
-              <div class="text-slate-500 truncate">プレート・カレ図法 → 3×3px ブロック中心</div>
+              <div id="calib-status-text" class="text-slate-400 truncate">
+                座標変換: 基準点 0/3 (標準プレート・カレ)
+              </div>
             </div>
             <label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer shrink-0 transition">
               <span>CSV選択</span>
               <input id="csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
             </label>
           </div>
+
+          <!-- 実測XY基準点キャリブレーション -->
+          <details class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
+            <summary class="text-[10px] font-semibold text-cyan-300 cursor-pointer">
+              基準点登録（緯度経度 ↔ 実画像XY で全体ズレを補正・3点以上で適用）
+            </summary>
+            <div class="mt-2 space-y-1.5">
+              <div class="grid grid-cols-4 gap-1">
+                <input id="calib-lat" type="number" step="any" placeholder="緯度 (40.51)"
+                  class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono text-[10px] text-slate-200" />
+                <input id="calib-lon" type="number" step="any" placeholder="経度 (141.49)"
+                  class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono text-[10px] text-slate-200" />
+                <input id="calib-x" type="number" step="any" placeholder="実X (262)"
+                  class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono text-[10px] text-slate-200" />
+                <input id="calib-y" type="number" step="any" placeholder="実Y (141)"
+                  class="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono text-[10px] text-slate-200" />
+              </div>
+              <div class="flex items-center justify-between gap-1.5">
+                <button id="btn-add-calib" class="flex-1 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-[10px] font-medium transition">
+                  基準点を追加＆再計算
+                </button>
+                <button id="btn-clear-calib" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded text-[10px] transition">
+                  クリア
+                </button>
+              </div>
+              <div id="calib-list" class="space-y-1 max-h-24 overflow-y-auto font-mono text-[9px] text-slate-400"></div>
+            </div>
+          </details>
 
           <div class="p-2.5 rounded-lg bg-slate-900/75 border border-slate-800 space-y-2">
             <div class="flex items-center justify-between gap-2">
@@ -307,16 +337,16 @@
               <div class="flex items-center justify-between">
                 <span class="text-[10px] text-slate-400">座標指定方式</span>
                 <select id="custom-coord-type" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-300">
-                  <option value="latlon">緯度・経度 (プレート・カレ変換)</option>
                   <option value="xy">画像 X / Y (352×400)</option>
+                  <option value="latlon">緯度・経度 (座標変換適用)</option>
                 </select>
               </div>
               <div class="grid grid-cols-3 gap-1.5">
                 <input id="custom-name" type="text" placeholder="地点名 (例: 八戸)"
                   class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-                <input id="custom-val1" type="number" step="any" placeholder="緯度 (39.70)"
+                <input id="custom-val1" type="number" step="any" placeholder="X (262)"
                   class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-                <input id="custom-val2" type="number" step="any" placeholder="経度 (141.15)"
+                <input id="custom-val2" type="number" step="any" placeholder="Y (141)"
                   class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
                 <button id="btn-add-custom" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg px-2 py-1 text-[11px] transition">
                   登録
@@ -374,7 +404,7 @@
     </div>
 
     <!-- 右側: 強震モニタ画像＋座標引き出し線デバッグビュー -->
-    <div id="debug-map-panel" class="w-full lg:w-[460px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-950/95 p-3 flex flex-col justify-between gap-2">
+    <div id="debug-map-panel" class="w-full lg:w-[500px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-950/95 p-3 flex flex-col justify-between gap-2">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="text-xs font-bold text-cyan-300 tracking-wide">座標デバッグビュー</span>
@@ -389,9 +419,8 @@
         </div>
       </div>
 
-      <div class="relative w-full flex-1 min-h-[420px] rounded-lg border border-slate-800 bg-slate-950 overflow-hidden flex items-center justify-center">
-        <!-- 352x400 の元画像を中央に配置し、周囲余白へ引き出し線とラベルを描画 -->
-        <canvas id="debug-map-canvas" width="456" height="432" class="w-full h-full object-contain"></canvas>
+      <div class="relative w-full flex-1 min-h-[432px] rounded-lg border border-slate-800 bg-slate-950 overflow-hidden flex items-center justify-center">
+        <canvas id="debug-map-canvas" width="500" height="432" class="w-full h-full object-contain"></canvas>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
@@ -461,10 +490,92 @@ function createJsonOutput(obj) {
     ];
 
     let knetCatalog = [];
+    let affineTransform = null; // { ax, bx, cx, ay, by, cy }
+
+    function solveLinear3x3(A, b) {
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let col = 0; col < 3; col++) {
+        let pivot = col;
+        for (let r = col + 1; r < 3; r++) {
+          if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+        }
+        if (Math.abs(M[pivot][col]) < 1e-10) return null;
+        [M[col], M[pivot]] = [M[pivot], M[col]];
+        const div = M[col][col];
+        for (let c = col; c <= 4; c++) M[col][c] /= div;
+        for (let r = 0; r < 3; r++) {
+          if (r === col) continue;
+          const factor = M[r][col];
+          for (let c = col; c <= 4; c++) M[r][c] -= factor * M[col][c];
+        }
+      }
+      return [M[0][3], M[1][3], M[2][3]];
+    }
+
+    function fitAffineFromPoints(pts) {
+      if (!Array.isArray(pts) || pts.length < 3) return null;
+      const ATA = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      const ATx = [0, 0, 0];
+      const ATy = [0, 0, 0];
+
+      pts.forEach(p => {
+        const v = [p.lon, p.lat, 1];
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) ATA[r][c] += v[r] * v[c];
+          ATx[r] += v[r] * p.x;
+          ATy[r] += v[r] * p.y;
+        }
+      });
+
+      const solX = solveLinear3x3(ATA, ATx);
+      const solY = solveLinear3x3(ATA, ATy);
+      if (!solX || !solY) return null;
+      return {
+        ax: solX[0], bx: solX[1], cx: solX[2],
+        ay: solY[0], by: solY[1], cy: solY[2]
+      };
+    }
+
+    function recomputeAffineAndStations() {
+      affineTransform = fitAffineFromPoints(state.calibPoints);
+      const statusEl = document.getElementById('calib-status-text');
+      if (affineTransform) {
+        statusEl.textContent = `座標変換: 基準点 ${state.calibPoints.length}点 アフィン補正適用中`;
+        statusEl.className = 'text-emerald-400 truncate';
+      } else {
+        statusEl.textContent = `座標変換: 基準点 ${state.calibPoints.length}/3 (標準プレート・カレ)`;
+        statusEl.className = 'text-slate-400 truncate';
+      }
+
+      state.stations.forEach(st => {
+        if (typeof st.lat === 'number' && typeof st.lon === 'number' && !isNaN(st.lat) && !isNaN(st.lon) && !st.manualXY) {
+          const xy = latLonToKmoni3x3(st.lat, st.lon);
+          st.x = xy.x;
+          st.y = xy.y;
+        }
+      });
+
+      knetCatalog.forEach(item => {
+        const xy = latLonToKmoni3x3(item.lat, item.lon);
+        item.x = xy.x;
+        item.y = xy.y;
+      });
+
+      renderCalibList();
+      renderSearchResults();
+      rebuildStationListUI();
+      renderDebugMapOverlay();
+    }
 
     function latLonToKmoni3x3(lat, lon) {
-      const xExact = (lon - 122.0) * (352.0 / 26.0);
-      const yExact = (46.0 - lat) * (400.0 / 22.0);
+      let xExact, yExact;
+      if (affineTransform) {
+        xExact = affineTransform.ax * lon + affineTransform.bx * lat + affineTransform.cx;
+        yExact = affineTransform.ay * lon + affineTransform.by * lat + affineTransform.cy;
+      } else {
+        xExact = (lon - 122.0) * (352.0 / 26.0);
+        yExact = (46.0 - lat) * (400.0 / 22.0);
+      }
 
       const clampedX = Math.max(0, Math.min(351.99, xExact));
       const clampedY = Math.max(0, Math.min(399.99, yExact));
@@ -584,8 +695,10 @@ function createJsonOutput(obj) {
             st.region = match.pref;
             st.lat = match.lat;
             st.lon = match.lon;
-            st.x = match.x;
-            st.y = match.y;
+            if (!st.manualXY) {
+              st.x = match.x;
+              st.y = match.y;
+            }
             syncedCount++;
           }
         }
@@ -682,6 +795,20 @@ function createJsonOutput(obj) {
       listEl._currentItems = displayItems;
     }
 
+    function renderCalibList() {
+      const el = document.getElementById('calib-list');
+      if (!state.calibPoints || state.calibPoints.length === 0) {
+        el.innerHTML = '<div class="text-slate-600">基準点未登録（3点以上で全体アフィン補正を有効化）</div>';
+        return;
+      }
+      el.innerHTML = state.calibPoints.map((p, i) => `
+        <div class="flex items-center justify-between bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800/80">
+          <span>#${i + 1} (${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}) → (${p.x}, ${p.y})</span>
+          <button type="button" data-del-calib="${i}" class="text-rose-400 hover:text-rose-300 px-1">✕</button>
+        </div>
+      `).join('');
+    }
+
     function rgbToGalDetailed(r, g, b, a) {
       if (a < 64) return null;
 
@@ -739,9 +866,10 @@ function createJsonOutput(obj) {
       }
     }
 
-    const STORAGE_KEY = 'kmoni_gas_widget_v9_debugmap';
+    const STORAGE_KEY = 'kmoni_gas_widget_v10_calib';
     let state = {
       stations: [],
+      calibPoints: [],
       gasUrl: '',
       pollIntervalMs: 5000,
       syncMode: 'smart',
@@ -846,6 +974,7 @@ function createJsonOutput(obj) {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed.stations) && parsed.stations.length > 0) state.stations = parsed.stations;
+          if (Array.isArray(parsed.calibPoints)) state.calibPoints = parsed.calibPoints;
           if (typeof parsed.gasUrl === 'string') state.gasUrl = parsed.gasUrl;
           if (typeof parsed.pollIntervalMs === 'number') state.pollIntervalMs = parsed.pollIntervalMs;
           if (parsed.syncMode) state.syncMode = parsed.syncMode;
@@ -859,6 +988,8 @@ function createJsonOutput(obj) {
         pushLog('WARN', '設定の復元に失敗: ' + e.message);
       }
 
+      affineTransform = fitAffineFromPoints(state.calibPoints);
+
       if (state.stations.length === 0) {
         FALLBACK_STATIONS.forEach(p => {
           const xy = latLonToKmoni3x3(p.lat, p.lon);
@@ -870,7 +1001,8 @@ function createJsonOutput(obj) {
             lat: p.lat,
             lon: p.lon,
             x: xy.x,
-            y: xy.y
+            y: xy.y,
+            manualXY: false
           });
         });
         saveState();
@@ -881,6 +1013,7 @@ function createJsonOutput(obj) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           stations: state.stations,
+          calibPoints: state.calibPoints,
           gasUrl: state.gasUrl,
           pollIntervalMs: state.pollIntervalMs,
           syncMode: state.syncMode,
@@ -939,7 +1072,7 @@ function createJsonOutput(obj) {
 
     /**
      * 右側デバッグマップ描画:
-     * キャンバス(456x432)の (52, 16) に 352x400 の強震モニタ画像を描画し、
+     * キャンバス(500x432)の中央に 352x400 の強震モニタ画像を描画し、
      * 登録されている各観測点の (st.x, st.y) から左右の余白へ引き出し線を伸ばして地点名を表示する。
      */
     function renderDebugMapOverlay(latestTimeLabel = '') {
@@ -952,9 +1085,9 @@ function createJsonOutput(obj) {
       const infoEl = document.getElementById('debug-map-info');
       const hitSummaryEl = document.getElementById('debug-hit-summary');
 
-      const cw = canvas.width;  // 456
+      const cw = canvas.width;  // 500
       const ch = canvas.height; // 432
-      const imgX = 52;
+      const imgX = 74;
       const imgY = 16;
       const imgW = 352;
       const imgH = 400;
@@ -963,7 +1096,6 @@ function createJsonOutput(obj) {
       ctx.fillStyle = '#060911';
       ctx.fillRect(0, 0, cw, ch);
 
-      // 352x400 画像領域の枠
       ctx.strokeStyle = 'rgba(71, 85, 105, 0.75)';
       ctx.lineWidth = 1;
       ctx.strokeRect(imgX - 0.5, imgY - 0.5, imgW + 1, imgH + 1);
@@ -993,7 +1125,6 @@ function createJsonOutput(obj) {
         infoEl.textContent = 'DEMO 座標確認';
       }
 
-      // 左右のラベル配置Y座標を重なりにくく分散
       const leftLabels = [];
       const rightLabels = [];
       let hitCount = 0;
@@ -1007,7 +1138,6 @@ function createJsonOutput(obj) {
         const py = imgY + Math.max(0, Math.min(imgH - 1, st.y));
         const color = isHit ? '#34d399' : '#fb7185';
 
-        // ±5px 探索枠と 3x3 中心枠
         ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
         ctx.lineWidth = 1;
         ctx.strokeRect(px - 5, py - 5, 10, 10);
@@ -1016,7 +1146,6 @@ function createJsonOutput(obj) {
         ctx.lineWidth = 1.6;
         ctx.strokeRect(px - 1.5, py - 1.5, 3, 3);
 
-        // 検出ピクセルが中心と異なる場合は検出座標に十字印
         if (isHit && (hit.px !== st.x || hit.py !== st.y)) {
           const hx = imgX + hit.px;
           const hy = imgY + hit.py;
@@ -1062,13 +1191,12 @@ function createJsonOutput(obj) {
       positioned.forEach(item => {
         const { st, px, py, lx, ly, anchorX, color, hit, isHit } = item;
 
-        // 座標点 -> 画像外縁 -> ラベル位置へ引き出し線を伸ばす
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(anchorX, ly - 3);
-        ctx.lineTo(lx + (lx > imgX ? -2 : 44), ly - 3);
+        ctx.lineTo(lx + (lx > imgX ? -2 : 56), ly - 3);
         ctx.stroke();
 
         const galLabel = isHit
@@ -1512,7 +1640,8 @@ function createJsonOutput(obj) {
         lat: item.lat,
         lon: item.lon,
         x: item.x,
-        y: item.y
+        y: item.y,
+        manualXY: false
       });
       saveState();
       rebuildStationListUI();
@@ -1533,7 +1662,7 @@ function createJsonOutput(obj) {
       if (state.stations.length === 0) {
         container.innerHTML = `
           <div class="p-4 text-center text-xs text-slate-400">
-            観測点が登録されていません。<br>右上の「設定」＞「地点検索・登録」から追加してください。
+            観測点が登録されていません。<br>右上の「設定」＞「地点検索・座標補正」から追加してください。
           </div>`;
         return;
       }
@@ -1581,7 +1710,7 @@ function createJsonOutput(obj) {
         manageItem.innerHTML = `
           <div class="truncate pr-2">
             <span class="font-medium text-slate-200">${escapeHtml(st.name)}</span>
-            <span class="text-[10px] font-mono text-slate-500 ml-1">${st.code ? st.code + ' ' : ''}(${st.x},${st.y})</span>
+            <span class="text-[10px] font-mono text-slate-500 ml-1">${st.code ? st.code + ' ' : ''}(${st.x},${st.y})${st.manualXY ? '[手動]' : ''}</span>
           </div>
           <div class="flex items-center gap-1 shrink-0">
             <button data-action="up" data-idx="${index}" class="p-1 hover:bg-slate-800 rounded text-slate-400 hover:text-slate-200 ${index === 0 ? 'opacity-30 pointer-events-none' : ''}">▲</button>
@@ -1652,6 +1781,38 @@ function createJsonOutput(obj) {
         state.debugMapOpen = false;
         saveState();
         renderDebugMapOverlay();
+      });
+
+      document.getElementById('btn-add-calib').addEventListener('click', () => {
+        const lat = parseFloat(document.getElementById('calib-lat').value);
+        const lon = parseFloat(document.getElementById('calib-lon').value);
+        const x = parseFloat(document.getElementById('calib-x').value);
+        const y = parseFloat(document.getElementById('calib-y').value);
+        if ([lat, lon, x, y].some(v => isNaN(v))) return;
+        state.calibPoints.push({ lat, lon, x, y });
+        document.getElementById('calib-lat').value = '';
+        document.getElementById('calib-lon').value = '';
+        document.getElementById('calib-x').value = '';
+        document.getElementById('calib-y').value = '';
+        saveState();
+        recomputeAffineAndStations();
+        pushLog('INFO', `基準点追加 (${lat}, ${lon}) -> (${x}, ${y})`);
+      });
+
+      document.getElementById('btn-clear-calib').addEventListener('click', () => {
+        state.calibPoints = [];
+        saveState();
+        recomputeAffineAndStations();
+        pushLog('INFO', '基準点をクリアしました');
+      });
+
+      document.getElementById('calib-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-del-calib]');
+        if (!btn) return;
+        const idx = parseInt(btn.dataset.delCalib, 10);
+        state.calibPoints.splice(idx, 1);
+        saveState();
+        recomputeAffineAndStations();
       });
 
       document.getElementById('csv-file-input').addEventListener('change', async (e) => {
@@ -1790,12 +1951,12 @@ function createJsonOutput(obj) {
       const val1 = document.getElementById('custom-val1');
       const val2 = document.getElementById('custom-val2');
       coordType.addEventListener('change', () => {
-        if (coordType.value === 'latlon') {
+        if (coordType.value === 'xy') {
+          val1.placeholder = 'X (262)';
+          val2.placeholder = 'Y (141)';
+        } else {
           val1.placeholder = '緯度 (39.70)';
           val2.placeholder = '経度 (141.15)';
-        } else {
-          val1.placeholder = 'X (0~351)';
-          val2.placeholder = 'Y (0~399)';
         }
       });
 
@@ -1806,19 +1967,20 @@ function createJsonOutput(obj) {
         const v2 = parseFloat(val2.value);
         if (!name || isNaN(v1) || isNaN(v2)) return;
 
-        let x = 1, y = 1, region = '', lat = null, lon = null;
-        if (coordType.value === 'latlon') {
+        let x = 1, y = 1, region = '', lat = null, lon = null, manualXY = false;
+        if (coordType.value === 'xy') {
+          const xy = snapXYTo3x3Center(v1, v2);
+          x = xy.x;
+          y = xy.y;
+          region = `XY:${x},${y}`;
+          manualXY = true;
+        } else {
           lat = v1;
           lon = v2;
           const xy = latLonToKmoni3x3(v1, v2);
           x = xy.x;
           y = xy.y;
           region = `${v1.toFixed(2)}°N`;
-        } else {
-          const xy = snapXYTo3x3Center(v1, v2);
-          x = xy.x;
-          y = xy.y;
-          region = `XY:${x},${y}`;
         }
 
         state.stations.push({
@@ -1829,7 +1991,8 @@ function createJsonOutput(obj) {
           lat,
           lon,
           x,
-          y
+          y,
+          manualXY
         });
         nameInput.value = '';
         val1.value = '';
@@ -1938,9 +2101,9 @@ function createJsonOutput(obj) {
       loadState();
       bindEvents();
       updateLogFilterButtonsUI();
-      rebuildStationListUI();
-      renderDebugMapOverlay();
-      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・右側座標デバッグマップ搭載)`);
+      renderCalibList();
+      recomputeAffineAndStations();
+      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・基準点補正対応版)`);
       renderLogs();
       loadKnetCsvFromSameDir();
       startLoops();
