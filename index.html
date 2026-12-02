@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KMONI 疑似地震波形モニタ (プレート・カレ図法 / 3x3px精査版)</title>
+  <title>KMONI 疑似地震波形モニタ (座標デバッグマップ付き完全版)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,7 +32,7 @@
       background: transparent !important;
       color: #e2e8f0;
       font-family: 'Noto Sans JP', 'Inter', sans-serif;
-      overflow-x: hidden;
+      overflow-x: auto;
     }
     body.preview-bg {
       background-color: #070a10 !important;
@@ -76,293 +76,334 @@
 </head>
 <body class="preview-bg">
 
-  <div id="widget-root" class="w-full max-w-[410px] glass-widget rounded-xl overflow-hidden transition-all duration-200">
-    
-    <!-- ヘッダーバー -->
-    <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-1.5">
-      <div class="flex items-center gap-2 min-w-0">
-        <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>
-        <div class="truncate">
+  <div id="widget-root" class="w-fit glass-widget rounded-xl overflow-hidden flex flex-col lg:flex-row transition-all duration-200">
+
+    <!-- 左側: 波形パネル＋ログ＋設定 -->
+    <div id="left-wave-column" class="w-full max-w-[410px] lg:w-[410px] shrink-0 flex flex-col">
+
+      <!-- ヘッダーバー -->
+      <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span>
+          <div class="truncate">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold tracking-wider text-slate-100">KMONI WAVE</span>
+              <span id="mode-badge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                DEMO
+              </span>
+            </div>
+            <div id="clock-display" class="text-[10px] font-mono text-slate-400 leading-tight">
+              ----/--/-- --:--:-- JST
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-sound-toggle" title="揺れ検知チャイム ON/OFF"
+            class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 border border-slate-700/70 transition active:scale-95">
+            <svg id="icon-sound-off" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+            </svg>
+            <svg id="icon-sound-on" class="w-3.5 h-3.5 hidden text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+          </button>
+
+          <button id="btn-test-quake" title="テスト揺れ（P波・S波）を発生"
+            class="px-1.5 py-1 text-[10px] font-medium rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition active:scale-95 flex items-center gap-0.5">
+            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span>テスト</span>
+          </button>
+
+          <button id="btn-reset-peak" title="最大値(PEAK)をリセット"
+            class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition active:scale-95">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+
+          <button id="btn-toggle-debug-map" title="右側の座標デバッグマップを開閉"
+            class="px-1.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 transition active:scale-95 text-[10px] font-medium">
+            マップ
+          </button>
+
+          <button id="btn-toggle-log" title="gal取得・通信ログパネルを開閉"
+            class="px-1.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition active:scale-95 flex items-center gap-1 text-[10px] font-medium">
+            <span id="log-err-badge" class="hidden w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+            <span>ログ</span>
+          </button>
+
+          <button id="btn-toggle-drawer" title="地点登録・GAS設定"
+            class="px-1.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 transition active:scale-95 flex items-center gap-0.5 text-[10px] font-medium">
+            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+            <span>設定</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ステータス通知バー -->
+      <div id="status-banner" class="px-3 py-1 bg-slate-950/85 border-b border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+        <span id="status-message" class="truncate">シミュレーション待機中（GAS未設定）</span>
+        <span id="poll-countdown" class="font-mono text-slate-500 shrink-0 ml-2">SIM</span>
+      </div>
+
+      <!-- 観測点波形リスト -->
+      <div id="station-list" class="divide-y divide-slate-800/80 max-h-[380px] overflow-y-auto"></div>
+
+      <!-- gal取得・通信診断ログパネル -->
+      <div id="log-panel" class="border-t border-slate-700/80 bg-slate-950/95">
+        <div class="px-3 py-1.5 bg-slate-900/90 border-b border-slate-800/90 flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5">
-            <span class="text-xs font-bold tracking-wider text-slate-100">KMONI WAVE</span>
-            <span id="mode-badge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-              DEMO
+            <span class="text-[11px] font-bold text-emerald-300 tracking-wide">GAL取得ログ</span>
+            <span id="log-summary-chip" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">
+              0件
             </span>
           </div>
-          <div id="clock-display" class="text-[10px] font-mono text-slate-400 leading-tight">
-            ----/--/-- --:--:-- JST
-          </div>
-        </div>
-      </div>
 
-      <div class="flex items-center gap-1 shrink-0">
-        <button id="btn-sound-toggle" title="揺れ検知チャイム ON/OFF"
-          class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 border border-slate-700/70 transition active:scale-95">
-          <svg id="icon-sound-off" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
-          </svg>
-          <svg id="icon-sound-on" class="w-3.5 h-3.5 hidden text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-          </svg>
-        </button>
-
-        <button id="btn-test-quake" title="テスト揺れ（P波・S波）を発生"
-          class="px-1.5 py-1 text-[10px] font-medium rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition active:scale-95 flex items-center gap-0.5">
-          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-          </svg>
-          <span>テスト</span>
-        </button>
-
-        <button id="btn-reset-peak" title="最大値(PEAK)をリセット"
-          class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition active:scale-95">
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-        </button>
-
-        <button id="btn-toggle-log" title="gal取得・通信ログパネルを開閉"
-          class="px-1.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition active:scale-95 flex items-center gap-1 text-[10px] font-medium">
-          <span id="log-err-badge" class="hidden w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-          <span>ログ</span>
-        </button>
-
-        <button id="btn-toggle-drawer" title="地点登録・GAS設定"
-          class="px-1.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 transition active:scale-95 flex items-center gap-0.5 text-[10px] font-medium">
-          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-          </svg>
-          <span>設定</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- ステータス通知バー -->
-    <div id="status-banner" class="px-3 py-1 bg-slate-950/85 border-b border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-      <span id="status-message" class="truncate">シミュレーション待機中（GAS未設定）</span>
-      <span id="poll-countdown" class="font-mono text-slate-500 shrink-0 ml-2">SIM</span>
-    </div>
-
-    <!-- 観測点波形リスト -->
-    <div id="station-list" class="divide-y divide-slate-800/80 max-h-[380px] overflow-y-auto"></div>
-
-    <!-- gal取得・通信診断ログパネル -->
-    <div id="log-panel" class="border-t border-slate-700/80 bg-slate-950/95">
-      <div class="px-3 py-1.5 bg-slate-900/90 border-b border-slate-800/90 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-[11px] font-bold text-emerald-300 tracking-wide">GAL取得ログ</span>
-          <span id="log-summary-chip" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">
-            0件
-          </span>
-        </div>
-
-        <div class="flex items-center gap-1">
-          <button data-log-filter="ALL" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono bg-sky-500/25 text-sky-300 border border-sky-500/40">ALL</button>
-          <button data-log-filter="GAL" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-slate-200 border border-transparent">GAL</button>
-          <button data-log-filter="ERR" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-slate-200 border border-transparent">ERR</button>
-          <button id="btn-clear-log" title="ログを消去" class="ml-1 px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 border border-slate-800 transition">
-            消去
-          </button>
-        </div>
-      </div>
-
-      <div id="latest-gal-snapshot" class="px-3 py-1 bg-slate-900/40 border-b border-slate-800/70 text-[10px] font-mono text-slate-400 truncate selectable-log">
-        最新GAL取得: まだGASから取得していません
-      </div>
-
-      <div id="log-entries" class="max-h-40 overflow-y-auto px-2.5 py-1.5 space-y-1 font-mono text-[10px] leading-snug selectable-log">
-        <div class="text-slate-500 py-1">ログ待機中... GAS URLを設定するか「今すぐGAS接続テスト」を押してください。</div>
-      </div>
-    </div>
-
-    <!-- 開閉式 設定・地点登録・GASドロワー -->
-    <div id="settings-drawer" class="hidden border-t border-slate-700/80 bg-slate-950/95 p-3 space-y-3 text-xs">
-      
-      <div class="grid grid-cols-3 gap-1 p-0.5 bg-slate-900 rounded-lg border border-slate-800">
-        <button id="tab-gas" class="py-1.5 rounded-md font-medium bg-slate-800 text-sky-300 shadow-sm transition">
-          GAS接続
-        </button>
-        <button id="tab-stations" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
-          地点検索・登録
-        </button>
-        <button id="tab-sim" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
-          波形・テスト
-        </button>
-      </div>
-
-      <!-- タブ1: GASプロキシ接続設定 -->
-      <div id="panel-gas" class="space-y-2.5">
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-[11px] font-semibold text-slate-300">GAS ウェブアプリ URL</label>
-            <span id="gas-status-pill" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">未設定</span>
-          </div>
-          <input id="gas-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec"
-            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-[10px] text-slate-400 mb-1">取得間隔 (無料枠対策)</label>
-            <select id="poll-interval-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-sky-500">
-              <option value="2000">2秒 (高頻度・短期向け)</option>
-              <option value="5000" selected>5秒 (推奨・24h稼働可)</option>
-              <option value="10000">10秒 (省エネ・余裕枠)</option>
-              <option value="15000">15秒 (超省エネ)</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[10px] text-slate-400 mb-1">時刻同期 (latest.json)</label>
-            <select id="sync-mode-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-sky-500">
-              <option value="smart" selected>初回+1分毎同期 (節約)</option>
-              <option value="every">毎回同期 (最大精度)</option>
-              <option value="offset">PC時計 -2.5秒 (1回消費)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800 flex items-center justify-between text-[10px]">
-          <span class="text-slate-400">24時間連続稼働時のGAS消費目安:</span>
-          <span id="quota-estimate" class="font-mono font-semibold text-emerald-400">約 17,568 / 20,000 回</span>
-        </div>
-
-        <div class="flex gap-1.5">
-          <button id="btn-test-gas" class="flex-1 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition">
-            今すぐGAS接続テスト
-          </button>
-          <button id="btn-toggle-gas-code" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition">
-            GASコード表示
-          </button>
-        </div>
-
-        <div id="gas-code-box" class="hidden space-y-1.5 pt-1 border-t border-slate-800">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] text-slate-400">GASエディタに貼り付けて「全員」でデプロイ:</span>
-            <button id="btn-copy-gas-code" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-medium transition">
-              コピー
+          <div class="flex items-center gap-1">
+            <button data-log-filter="ALL" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono bg-sky-500/25 text-sky-300 border border-sky-500/40">ALL</button>
+            <button data-log-filter="GAL" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-slate-200 border border-transparent">GAL</button>
+            <button data-log-filter="ERR" class="log-filter-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-slate-200 border border-transparent">ERR</button>
+            <button id="btn-clear-log" title="ログを消去" class="ml-1 px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 border border-slate-800 transition">
+              消去
             </button>
           </div>
-          <textarea id="gas-source-textarea" readonly rows="6"
-            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-[10px] text-slate-300 leading-relaxed focus:outline-none"></textarea>
+        </div>
+
+        <div id="latest-gal-snapshot" class="px-3 py-1 bg-slate-900/40 border-b border-slate-800/70 text-[10px] font-mono text-slate-400 truncate selectable-log">
+          最新GAL取得: まだGASから取得していません
+        </div>
+
+        <div id="log-entries" class="max-h-40 overflow-y-auto px-2.5 py-1.5 space-y-1 font-mono text-[10px] leading-snug selectable-log">
+          <div class="text-slate-500 py-1">ログ待機中... GAS URLを設定するか「今すぐGAS接続テスト」を押してください。</div>
         </div>
       </div>
 
-      <!-- タブ2: K-NET CSV統合検索・地点登録・管理 -->
-      <div id="panel-stations" class="hidden space-y-2.5">
-        <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 text-[10px]">
-          <div class="min-w-0">
-            <div id="csv-load-status" class="font-semibold text-sky-300 truncate">
-              stationlist_knet_20261202145745.csv 読込中...
-            </div>
-            <div class="text-slate-500 truncate">プレート・カレ図法 → 3×3px ブロック中心</div>
-          </div>
-          <label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer shrink-0 transition">
-            <span>CSV選択</span>
-            <input id="csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
-          </label>
+      <!-- 開閉式 設定・地点登録・GASドロワー -->
+      <div id="settings-drawer" class="hidden border-t border-slate-700/80 bg-slate-950/95 p-3 space-y-3 text-xs">
+
+        <div class="grid grid-cols-3 gap-1 p-0.5 bg-slate-900 rounded-lg border border-slate-800">
+          <button id="tab-gas" class="py-1.5 rounded-md font-medium bg-slate-800 text-sky-300 shadow-sm transition">
+            GAS接続
+          </button>
+          <button id="tab-stations" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
+            地点検索・登録
+          </button>
+          <button id="tab-sim" class="py-1.5 rounded-md font-medium text-slate-400 hover:text-slate-200 transition">
+            波形・テスト
+          </button>
         </div>
 
-        <div class="p-2.5 rounded-lg bg-slate-900/75 border border-slate-800 space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-semibold text-slate-200">K-NET 観測点統合検索</span>
-            <label class="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
-              <input id="include-inactive-checkbox" type="checkbox" class="accent-sky-400 rounded" />
-              <span>休止含む</span>
+        <!-- タブ1: GASプロキシ接続設定 -->
+        <div id="panel-gas" class="space-y-2.5">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-[11px] font-semibold text-slate-300">GAS ウェブアプリ URL</label>
+              <span id="gas-status-pill" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">未設定</span>
+            </div>
+            <input id="gas-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">取得間隔 (無料枠対策)</label>
+              <select id="poll-interval-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-sky-500">
+                <option value="2000">2秒 (高頻度・短期向け)</option>
+                <option value="5000" selected>5秒 (推奨・24h稼働可)</option>
+                <option value="10000">10秒 (省エネ・余裕枠)</option>
+                <option value="15000">15秒 (超省エネ)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">時刻同期 (latest.json)</label>
+              <select id="sync-mode-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-sky-500">
+                <option value="smart" selected>初回+1分毎同期 (節約)</option>
+                <option value="every">毎回同期 (最大精度)</option>
+                <option value="offset">PC時計 -2.5秒 (1回消費)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800 flex items-center justify-between text-[10px]">
+            <span class="text-slate-400">24時間連続稼働時のGAS消費目安:</span>
+            <span id="quota-estimate" class="font-mono font-semibold text-emerald-400">約 17,568 / 20,000 回</span>
+          </div>
+
+          <div class="flex gap-1.5">
+            <button id="btn-test-gas" class="flex-1 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition">
+              今すぐGAS接続テスト
+            </button>
+            <button id="btn-toggle-gas-code" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition">
+              GASコード表示
+            </button>
+          </div>
+
+          <div id="gas-code-box" class="hidden space-y-1.5 pt-1 border-t border-slate-800">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] text-slate-400">GASエディタに貼り付けて「全員」でデプロイ:</span>
+              <button id="btn-copy-gas-code" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-medium transition">
+                コピー
+              </button>
+            </div>
+            <textarea id="gas-source-textarea" readonly rows="6"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-[10px] text-slate-300 leading-relaxed focus:outline-none"></textarea>
+          </div>
+        </div>
+
+        <!-- タブ2: K-NET CSV統合検索・地点登録・管理 -->
+        <div id="panel-stations" class="hidden space-y-2.5">
+          <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 text-[10px]">
+            <div class="min-w-0">
+              <div id="csv-load-status" class="font-semibold text-sky-300 truncate">
+                stationlist_knet_20261202145745.csv 読込中...
+              </div>
+              <div class="text-slate-500 truncate">プレート・カレ図法 → 3×3px ブロック中心</div>
+            </div>
+            <label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer shrink-0 transition">
+              <span>CSV選択</span>
+              <input id="csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
             </label>
           </div>
 
-          <div class="grid grid-cols-5 gap-1.5">
-            <select id="search-pref-select"
-              class="col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-sky-500">
-              <option value="">全都道府県</option>
-            </select>
-            <input id="search-keyword-input" type="text" placeholder="地点名 / ローマ字 / コード"
-              class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+          <div class="p-2.5 rounded-lg bg-slate-900/75 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-slate-200">K-NET 観測点統合検索</span>
+              <label class="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
+                <input id="include-inactive-checkbox" type="checkbox" class="accent-sky-400 rounded" />
+                <span>休止含む</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-5 gap-1.5">
+              <select id="search-pref-select"
+                class="col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1.5 text-slate-200 text-[11px] focus:outline-none focus:border-sky-500">
+                <option value="">全都道府県</option>
+              </select>
+              <input id="search-keyword-input" type="text" placeholder="地点名 / ローマ字 / コード"
+                class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+            </div>
+
+            <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <span id="search-result-count">検索結果: 0件</span>
+              <span class="font-mono text-slate-500">クリックで追加</span>
+            </div>
+
+            <div id="search-result-list" class="max-h-36 overflow-y-auto divide-y divide-slate-800/80 bg-slate-950/90 border border-slate-800 rounded-lg">
+              <div class="p-2 text-center text-slate-500 text-[10px]">CSV読込後に検索できます</div>
+            </div>
           </div>
 
-          <div class="flex items-center justify-between text-[10px] text-slate-400">
-            <span id="search-result-count">検索結果: 0件</span>
-            <span class="font-mono text-slate-500">クリックで追加</span>
-          </div>
+          <details class="p-2 rounded-lg bg-slate-900/50 border border-slate-800/90">
+            <summary class="text-[10px] font-semibold text-slate-400 cursor-pointer hover:text-slate-200">
+              手動で緯度経度 / 3×3px中心XYを指定して追加
+            </summary>
+            <div class="mt-2 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] text-slate-400">座標指定方式</span>
+                <select id="custom-coord-type" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-300">
+                  <option value="latlon">緯度・経度 (プレート・カレ変換)</option>
+                  <option value="xy">画像 X / Y (352×400)</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <input id="custom-name" type="text" placeholder="地点名 (例: 八戸)"
+                  class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+                <input id="custom-val1" type="number" step="any" placeholder="緯度 (39.70)"
+                  class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+                <input id="custom-val2" type="number" step="any" placeholder="経度 (141.15)"
+                  class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+                <button id="btn-add-custom" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg px-2 py-1 text-[11px] transition">
+                  登録
+                </button>
+              </div>
+            </div>
+          </details>
 
-          <div id="search-result-list" class="max-h-36 overflow-y-auto divide-y divide-slate-800/80 bg-slate-950/90 border border-slate-800 rounded-lg">
-            <div class="p-2 text-center text-slate-500 text-[10px]">CSV読込後に検索できます</div>
+          <div>
+            <div class="text-[11px] text-slate-400 mb-1 flex justify-between">
+              <span>監視中の地点一覧</span>
+              <span id="station-count-label" class="font-mono text-slate-500">0地点</span>
+            </div>
+            <div id="manage-station-list" class="space-y-1 max-h-32 overflow-y-auto pr-0.5"></div>
           </div>
         </div>
 
-        <details class="p-2 rounded-lg bg-slate-900/50 border border-slate-800/90">
-          <summary class="text-[10px] font-semibold text-slate-400 cursor-pointer hover:text-slate-200">
-            手動で緯度経度 / 3×3px中心XYを指定して追加
-          </summary>
-          <div class="mt-2 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] text-slate-400">座標指定方式</span>
-              <select id="custom-coord-type" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-300">
-                <option value="latlon">緯度・経度 (プレート・カレ変換)</option>
-                <option value="xy">画像 X / Y (352×400)</option>
-              </select>
-            </div>
-            <div class="grid grid-cols-3 gap-1.5">
-              <input id="custom-name" type="text" placeholder="地点名 (例: 自宅)"
-                class="col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-              <input id="custom-val1" type="number" step="any" placeholder="緯度 (39.70)"
-                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-              <input id="custom-val2" type="number" step="any" placeholder="経度 (141.15)"
-                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-200 text-[11px] placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-              <button id="btn-add-custom" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg px-2 py-1 text-[11px] transition">
-                登録
+        <!-- タブ3: 波形・テスト設定 -->
+        <div id="panel-sim" class="hidden space-y-2.5">
+          <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1.5">
+            <span class="block text-[11px] font-semibold text-slate-300">テスト地震シミュレータ（規模指定）</span>
+            <div class="grid grid-cols-4 gap-1">
+              <button data-sim-gal="18" class="sim-preset-btn py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-500/40 font-mono text-[10px]">
+                震度3<br><span class="text-[9px] opacity-80">~18gal</span>
+              </button>
+              <button data-sim-gal="65" class="sim-preset-btn py-1 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-500/40 font-mono text-[10px]">
+                震度4<br><span class="text-[9px] opacity-80">~65gal</span>
+              </button>
+              <button data-sim-gal="190" class="sim-preset-btn py-1 rounded bg-orange-500/20 hover:bg-orange-500/35 text-orange-300 border border-orange-500/40 font-mono text-[10px]">
+                震度5強<br><span class="text-[9px] opacity-80">~190gal</span>
+              </button>
+              <button data-sim-gal="480" class="sim-preset-btn py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 font-mono text-[10px]">
+                震度6強<br><span class="text-[9px] opacity-80">~480gal</span>
               </button>
             </div>
           </div>
-        </details>
 
-        <div>
-          <div class="text-[11px] text-slate-400 mb-1 flex justify-between">
-            <span>監視中の地点一覧</span>
-            <span id="station-count-label" class="font-mono text-slate-500">0地点</span>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400">波形増幅率 (表示感度)</span>
+            <div class="flex items-center gap-2">
+              <input id="gain-slider" type="range" min="0.5" max="3.0" step="0.1" value="1.2" class="w-24 accent-sky-400" />
+              <span id="gain-value" class="font-mono text-[11px] text-sky-300 w-8 text-right">1.2x</span>
+            </div>
           </div>
-          <div id="manage-station-list" class="space-y-1 max-h-32 overflow-y-auto pr-0.5"></div>
+
+          <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+            <span class="text-[11px] text-slate-400">OBS透過背景テスト (背景グリッド切替)</span>
+            <button id="btn-toggle-bg" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] border border-slate-700 transition">
+              背景切替
+            </button>
+          </div>
         </div>
+
       </div>
+    </div>
 
-      <!-- タブ3: 波形・テスト設定 -->
-      <div id="panel-sim" class="hidden space-y-2.5">
-        <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1.5">
-          <span class="block text-[11px] font-semibold text-slate-300">テスト地震シミュレータ（規模指定）</span>
-          <div class="grid grid-cols-4 gap-1">
-            <button data-sim-gal="18" class="sim-preset-btn py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-500/40 font-mono text-[10px]">
-              震度3<br><span class="text-[9px] opacity-80">~18gal</span>
-            </button>
-            <button data-sim-gal="65" class="sim-preset-btn py-1 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-500/40 font-mono text-[10px]">
-              震度4<br><span class="text-[9px] opacity-80">~65gal</span>
-            </button>
-            <button data-sim-gal="190" class="sim-preset-btn py-1 rounded bg-orange-500/20 hover:bg-orange-500/35 text-orange-300 border border-orange-500/40 font-mono text-[10px]">
-              震度5強<br><span class="text-[9px] opacity-80">~190gal</span>
-            </button>
-            <button data-sim-gal="480" class="sim-preset-btn py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 font-mono text-[10px]">
-              震度6強<br><span class="text-[9px] opacity-80">~480gal</span>
-            </button>
-          </div>
+    <!-- 右側: 強震モニタ画像＋座標引き出し線デバッグビュー -->
+    <div id="debug-map-panel" class="w-full lg:w-[460px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-950/95 p-3 flex flex-col justify-between gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-cyan-300 tracking-wide">座標デバッグビュー</span>
+          <span class="text-[10px] font-mono text-slate-500">acmap_s (352×400)</span>
         </div>
-
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] text-slate-400">波形増幅率 (表示感度)</span>
-          <div class="flex items-center gap-2">
-            <input id="gain-slider" type="range" min="0.5" max="3.0" step="0.1" value="1.2" class="w-24 accent-sky-400" />
-            <span id="gain-value" class="font-mono text-[11px] text-sky-300 w-8 text-right">1.2x</span>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-          <span class="text-[11px] text-slate-400">OBS透過背景テスト (背景グリッド切替)</span>
-          <button id="btn-toggle-bg" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] border border-slate-700 transition">
-            背景切替
+        <div class="flex items-center gap-2">
+          <span id="debug-map-info" class="text-[10px] font-mono text-slate-400">待機中</span>
+          <button id="btn-close-debug-map" title="閉じる"
+            class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-slate-700">
+            ✕
           </button>
         </div>
       </div>
 
+      <div class="relative w-full flex-1 min-h-[420px] rounded-lg border border-slate-800 bg-slate-950 overflow-hidden flex items-center justify-center">
+        <!-- 352x400 の元画像を中央に配置し、周囲余白へ引き出し線とラベルを描画 -->
+        <canvas id="debug-map-canvas" width="456" height="432" class="w-full h-full object-contain"></canvas>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
+        <div class="flex items-center gap-3">
+          <span class="text-emerald-300">■ 検出OK</span>
+          <span class="text-rose-400">■ 未検出/保持</span>
+          <span class="text-amber-300">□ 3×3 / ±5px</span>
+        </div>
+        <span id="debug-hit-summary" class="text-slate-400">0/0 検出</span>
+      </div>
     </div>
+
   </div>
 
   <canvas id="kmoni-decoder-canvas" width="352" height="400" class="hidden"></canvas>
@@ -555,6 +596,7 @@ function createJsonOutput(obj) {
       }
 
       renderSearchResults();
+      renderDebugMapOverlay();
       pushLog('INFO', `${sourceLabel} 読込完了: ${items.length}地点 (登録同期${syncedCount}件)`);
     }
 
@@ -697,7 +739,7 @@ function createJsonOutput(obj) {
       }
     }
 
-    const STORAGE_KEY = 'kmoni_gas_widget_v8';
+    const STORAGE_KEY = 'kmoni_gas_widget_v9_debugmap';
     let state = {
       stations: [],
       gasUrl: '',
@@ -706,6 +748,7 @@ function createJsonOutput(obj) {
       gain: 1.2,
       soundEnabled: false,
       logPanelOpen: true,
+      debugMapOpen: true,
       logFilter: 'ALL',
       isLiveConnected: false,
       serverTimeOffsetMs: -2500,
@@ -717,6 +760,7 @@ function createJsonOutput(obj) {
     };
 
     const runtimeMap = new Map();
+    const lastHitMap = new Map();
     const logHistory = [];
     const MAX_LOGS = 140;
     let unreadErrorCount = 0;
@@ -808,6 +852,7 @@ function createJsonOutput(obj) {
           if (typeof parsed.gain === 'number') state.gain = parsed.gain;
           if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
           if (typeof parsed.logPanelOpen === 'boolean') state.logPanelOpen = parsed.logPanelOpen;
+          if (typeof parsed.debugMapOpen === 'boolean') state.debugMapOpen = parsed.debugMapOpen;
           if (parsed.logFilter) state.logFilter = parsed.logFilter;
         }
       } catch (e) {
@@ -842,6 +887,7 @@ function createJsonOutput(obj) {
           gain: state.gain,
           soundEnabled: state.soundEnabled,
           logPanelOpen: state.logPanelOpen,
+          debugMapOpen: state.debugMapOpen,
           logFilter: state.logFilter
         }));
       } catch (e) {
@@ -891,6 +937,159 @@ function createJsonOutput(obj) {
     const decoderCanvas = document.getElementById('kmoni-decoder-canvas');
     const decoderCtx = decoderCanvas.getContext('2d', { willReadFrequently: true });
 
+    /**
+     * 右側デバッグマップ描画:
+     * キャンバス(456x432)の (52, 16) に 352x400 の強震モニタ画像を描画し、
+     * 登録されている各観測点の (st.x, st.y) から左右の余白へ引き出し線を伸ばして地点名を表示する。
+     */
+    function renderDebugMapOverlay(latestTimeLabel = '') {
+      const panel = document.getElementById('debug-map-panel');
+      panel.classList.toggle('hidden', !state.debugMapOpen);
+      if (!state.debugMapOpen) return;
+
+      const canvas = document.getElementById('debug-map-canvas');
+      const ctx = canvas.getContext('2d');
+      const infoEl = document.getElementById('debug-map-info');
+      const hitSummaryEl = document.getElementById('debug-hit-summary');
+
+      const cw = canvas.width;  // 456
+      const ch = canvas.height; // 432
+      const imgX = 52;
+      const imgY = 16;
+      const imgW = 352;
+      const imgH = 400;
+
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.fillStyle = '#060911';
+      ctx.fillRect(0, 0, cw, ch);
+
+      // 352x400 画像領域の枠
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(imgX - 0.5, imgY - 0.5, imgW + 1, imgH + 1);
+
+      if (state.isLiveConnected) {
+        ctx.drawImage(decoderCanvas, imgX, imgY, imgW, imgH);
+        infoEl.textContent = latestTimeLabel ? `LIVE ${latestTimeLabel}` : 'LIVE 352×400';
+      } else {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(imgX, imgY, imgW, imgH);
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.4)';
+        for (let gx = 0; gx <= imgW; gx += 32) {
+          ctx.beginPath();
+          ctx.moveTo(imgX + gx, imgY);
+          ctx.lineTo(imgX + gx, imgY + imgH);
+          ctx.stroke();
+        }
+        for (let gy = 0; gy <= imgH; gy += 32) {
+          ctx.beginPath();
+          ctx.moveTo(imgX, imgY + gy);
+          ctx.lineTo(imgX + imgW, imgY + gy);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px "JetBrains Mono", monospace';
+        ctx.fillText('NO LIVE MAP (DEMO)', imgX + 12, imgY + 20);
+        infoEl.textContent = 'DEMO 座標確認';
+      }
+
+      // 左右のラベル配置Y座標を重なりにくく分散
+      const leftLabels = [];
+      const rightLabels = [];
+      let hitCount = 0;
+
+      state.stations.forEach((st, idx) => {
+        const hit = lastHitMap.get(st.id) || null;
+        const isHit = Boolean(hit && !hit.diagnostic);
+        if (isHit) hitCount++;
+
+        const px = imgX + Math.max(0, Math.min(imgW - 1, st.x));
+        const py = imgY + Math.max(0, Math.min(imgH - 1, st.y));
+        const color = isHit ? '#34d399' : '#fb7185';
+
+        // ±5px 探索枠と 3x3 中心枠
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px - 5, py - 5, 10, 10);
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(px - 1.5, py - 1.5, 3, 3);
+
+        // 検出ピクセルが中心と異なる場合は検出座標に十字印
+        if (isHit && (hit.px !== st.x || hit.py !== st.y)) {
+          const hx = imgX + hit.px;
+          const hy = imgY + hit.py;
+          ctx.strokeStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.moveTo(hx - 3, hy);
+          ctx.lineTo(hx + 3, hy);
+          ctx.moveTo(hx, hy - 3);
+          ctx.lineTo(hx, hy + 3);
+          ctx.stroke();
+        }
+
+        const placeRight = st.x >= 176;
+        const targetBucket = placeRight ? rightLabels : leftLabels;
+        targetBucket.push({ st, px, py, color, idx, hit, isHit });
+      });
+
+      function resolveLabelPositions(bucket, isRight) {
+        bucket.sort((a, b) => a.py - b.py);
+        const minGap = 15;
+        let lastY = 10;
+
+        return bucket.map(item => {
+          let ly = Math.max(14, Math.min(ch - 10, item.py));
+          if (ly < lastY + minGap) {
+            ly = Math.min(ch - 10, lastY + minGap);
+          }
+          lastY = ly;
+
+          const lx = isRight ? (imgX + imgW + 10) : 4;
+          const anchorX = isRight ? (imgX + imgW + 6) : (imgX - 6);
+          return { ...item, lx, ly, anchorX };
+        });
+      }
+
+      const positioned = [
+        ...resolveLabelPositions(leftLabels, false),
+        ...resolveLabelPositions(rightLabels, true)
+      ];
+
+      ctx.font = 'bold 10px "Noto Sans JP", sans-serif';
+
+      positioned.forEach(item => {
+        const { st, px, py, lx, ly, anchorX, color, hit, isHit } = item;
+
+        // 座標点 -> 画像外縁 -> ラベル位置へ引き出し線を伸ばす
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(anchorX, ly - 3);
+        ctx.lineTo(lx + (lx > imgX ? -2 : 44), ly - 3);
+        ctx.stroke();
+
+        const galLabel = isHit
+          ? (hit.gal >= 10 ? hit.gal.toFixed(1) : hit.gal.toFixed(2))
+          : '未';
+        const text = `${st.name} (${st.x},${st.y}) ${galLabel}`;
+        const tw = ctx.measureText(text).width;
+
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+        ctx.fillRect(lx - 2, ly - 11, tw + 4, 13);
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.7)';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(lx - 2, ly - 11, tw + 4, 13);
+
+        ctx.fillStyle = color;
+        ctx.fillText(text, lx, ly);
+      });
+
+      hitSummaryEl.textContent = `${hitCount}/${state.stations.length} 検出`;
+    }
+
     async function callGasProxy(kmoniTargetUrl) {
       const endpoint = `${state.gasUrl}?url=${encodeURIComponent(kmoniTargetUrl)}`;
       const res = await fetch(endpoint, { method: 'GET', cache: 'no-store' });
@@ -937,13 +1136,6 @@ function createJsonOutput(obj) {
       }
     }
 
-    /**
-     * 3x3px ブロック中心 (cx, cy) を起点に段階的走査:
-     * 1) ±1px (3x3ブロック)
-     * 2) ±2px (5x5)
-     * 3) ±3px (7x7)
-     * 4) ±5px (11x11 沿岸・プロット位置ズレ救済)
-     */
     function detectGalIn3x3Block(cx, cy) {
       const radii = [
         { r: 1, tag: '3x3', penalty: 0.015 },
@@ -981,7 +1173,6 @@ function createJsonOutput(obj) {
         if (best) return best;
       }
 
-      // 未検出時: ±5px内で最も白(255,255,255)から離れているピクセルを診断用に記録
       let nonWhitePx = null;
       let bestDiff = 0;
       for (let dy = -5; dy <= 5; dy++) {
@@ -1004,6 +1195,7 @@ function createJsonOutput(obj) {
       if (!gasUrl || !gasUrl.startsWith('https://script.google.com/')) {
         state.isLiveConnected = false;
         updateConnectionUI(false, 'シミュレーション待機中（GAS URL未設定）');
+        renderDebugMapOverlay();
         return;
       }
 
@@ -1045,10 +1237,12 @@ function createJsonOutput(obj) {
             let maxDetectedAcrossAll = 0;
             const stationSummaries = [];
             const detailLines = [];
+            lastHitMap.clear();
 
             state.stations.forEach(st => {
               const rt = ensureRuntime(st.id);
               const hit = detectGalIn3x3Block(st.x, st.y);
+              lastHitMap.set(st.id, hit);
 
               if (hit && !hit.diagnostic) {
                 rt.targetGal = hit.gal;
@@ -1076,6 +1270,9 @@ function createJsonOutput(obj) {
               }
             });
 
+            state.isLiveConnected = true;
+            renderDebugMapOverlay(display);
+
             const elapsedMs = Math.round(performance.now() - fetchStart);
             const summaryText = stationSummaries.length > 0
               ? `${display} [${elapsedMs}ms] → ${stationSummaries.join(' / ')}`
@@ -1094,12 +1291,12 @@ function createJsonOutput(obj) {
           img.src = imgPayload.dataUrl;
         });
 
-        state.isLiveConnected = true;
         updateConnectionUI(true, `GAS受信成功・最新データ時刻 ${display} JST`);
       } catch (err) {
         const elapsedMs = Math.round(performance.now() - fetchStart);
         state.isLiveConnected = false;
         updateConnectionUI(false, `GAS取得エラー: ${err.message}（デモ波形で継続）`);
+        renderDebugMapOverlay();
         pushLog('ERR', `[${elapsedMs}ms] ${err.message}`);
       } finally {
         state.isFetching = false;
@@ -1320,6 +1517,7 @@ function createJsonOutput(obj) {
       saveState();
       rebuildStationListUI();
       renderSearchResults();
+      renderDebugMapOverlay();
       pushLog('INFO', `観測点追加: ${item.name}${item.code ? ` (${item.code})` : ''} [3×3中心(${item.x},${item.y})]`);
     }
 
@@ -1443,6 +1641,18 @@ function createJsonOutput(obj) {
     function bindEvents() {
       const gasTextarea = document.getElementById('gas-source-textarea');
       gasTextarea.value = GAS_TEMPLATE_CODE;
+
+      document.getElementById('btn-toggle-debug-map').addEventListener('click', () => {
+        state.debugMapOpen = !state.debugMapOpen;
+        saveState();
+        renderDebugMapOverlay();
+      });
+
+      document.getElementById('btn-close-debug-map').addEventListener('click', () => {
+        state.debugMapOpen = false;
+        saveState();
+        renderDebugMapOverlay();
+      });
 
       document.getElementById('csv-file-input').addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
@@ -1626,6 +1836,7 @@ function createJsonOutput(obj) {
         val2.value = '';
         saveState();
         rebuildStationListUI();
+        renderDebugMapOverlay();
         pushLog('INFO', `手動地点登録: ${name} [3×3中心(${x},${y})]`);
       });
 
@@ -1639,6 +1850,7 @@ function createJsonOutput(obj) {
           const removed = state.stations.splice(idx, 1)[0];
           if (removed) {
             runtimeMap.delete(removed.id);
+            lastHitMap.delete(removed.id);
             pushLog('INFO', `観測点削除: ${removed.name}`);
           }
         } else if (action === 'up' && idx > 0) {
@@ -1649,6 +1861,7 @@ function createJsonOutput(obj) {
         saveState();
         rebuildStationListUI();
         renderSearchResults();
+        renderDebugMapOverlay();
       });
 
       updateSoundButtonUI();
@@ -1726,7 +1939,8 @@ function createJsonOutput(obj) {
       bindEvents();
       updateLogFilterButtonsUI();
       rebuildStationListUI();
-      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・±5px救済・診断強化版)`);
+      renderDebugMapOverlay();
+      pushLog('INFO', `初期化完了 (${state.stations.length}地点登録・右側座標デバッグマップ搭載)`);
       renderLogs();
       loadKnetCsvFromSameDir();
       startLoops();
